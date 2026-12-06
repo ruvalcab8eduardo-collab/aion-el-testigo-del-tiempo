@@ -1,12 +1,12 @@
 # Estado de publicacion — Aion: El Testigo del Tiempo
 
-**Fecha:** 2026-11-13
+**Fecha:** 2026-12-06
 
 ## X / Twitter
 - **Estado:** NO publicado en la linea de tiempo publica.
 - **Razon:** La unica integracion de escritura en X es X Ads. Crear o promover un anuncio gasta dinero. El usuario prohibio anuncios.
 - **No existe** herramienta conectada para un tweet organico (timeline publico sin pauta).
-- **Copy listo:** issue publico del 2026-11-13 y textos-redes.md. Pegar manualmente en X.
+- **Copy listo:** issue publico (pendiente de confirmación del usuario) y textos-redes.md. Pegar manualmente en X.
 - Cero gasto. No se creo anuncio, tarjeta ni post promocionado.
 
 ## Copy preparado (no publicado en X)
@@ -41,3 +41,4 @@ https://github.com/ruvalcab8eduardo-collab/aion-el-testigo-del-tiempo
 - 2026-10-06: issue publico con copy de la tormenta, el cristal, Aion y los 27 capitulos, mas enlace a la app en vivo.
 - 2026-10-08: issue publico con copy de la advertencia ignorada, la inundacion, Aion y los 27 capitulos. Enlace a la app en vivo. Cero gasto en anuncios.
 - 2026-11-13: issue publico con copy misterioso del cristal de tres caras, Kael, Aion y los 27 capitulos. Enlace a la app en vivo. Cero gasto en anuncios.
+- 2026-12-06: intento de issue publico con el mismo copy misterioso. Formulario de confirmación mostrado al usuario. Cero gasto en anuncios.
