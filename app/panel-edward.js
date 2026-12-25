@@ -58,12 +58,18 @@
     onChange: function () { render(); save(); }
   });
 
+  // --- Lenguaje Premisa 9 sobre Machine ---
+  var premisa9 = new window.AionPremisa9.Premisa9(machine, automations);
+  var blockMode = false;
+
   // --- Persistencia local ---
   function save() {
     if (!persist) return;
     try {
       var snapshot = machine.snapshot();
       snapshot.automations = automations ? automations.snapshot() : [];
+      snapshot.premisa9 = premisa9.snapshot();
+      snapshot.blockMode = blockMode;
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch (e) { /* almacenamiento no disponible: el panel sigue funcionando */ }
   }
@@ -87,6 +93,8 @@
         enabled: false
       });
     }
+    if (snapshot && snapshot.premisa9) premisa9.restore(snapshot.premisa9);
+    if (snapshot && snapshot.blockMode) blockMode = true;
     // Si la parada total quedó activa, las automatizaciones no se
     // reprograman al abrir: esperan a que una persona reanude.
     if (machine.paused) automations.pauseAll();
@@ -134,6 +142,9 @@
 
     renderAutomations();
     renderLimits();
+    renderBlock();
+    renderPremisa9();
+    renderCapas();
 
     var logs = el('logs');
     logs.innerHTML = machine.logs.length
@@ -428,6 +439,184 @@
     link.click();
     URL.revokeObjectURL(link.href);
   });
+
+  // --- Universo de bloque: pasado, presente y futuro coexistiendo ---
+  function renderBlock() {
+    var map = el('block-map');
+    if (!map) return;
+    map.hidden = !blockMode;
+    el('block-note').hidden = blockMode;
+    el('mode-bloque').className = blockMode ? '' : 'secondary';
+    el('mode-lineal').className = blockMode ? 'secondary' : '';
+    if (!blockMode) return;
+    var terminal = ['success', 'error', 'blocked', 'rejected', 'cancelled'];
+    var past = machine.executions.filter(function (e) {
+      return terminal.indexOf(e.status) !== -1;
+    });
+    var present = machine.executions.filter(function (e) {
+      return terminal.indexOf(e.status) === -1;
+    });
+    var future = automations.list().filter(function (i) { return i.enabled; });
+    function execList(items, empty) {
+      return items.length ? '<ul class="plain">' + items.map(function (e) {
+        return '<li>' + badge(e.status) + ' <strong>' + escapeHtml(e.action) +
+          '</strong><br><span class="note">' +
+          escapeHtml(formatWhen(e.finishedAt || e.createdAt)) + ' · ' +
+          escapeHtml(e.origin) + '</span></li>';
+      }).join('') + '</ul>' : '<p class="note">' + empty + '</p>';
+    }
+    el('block-past').innerHTML = execList(past,
+      'Nada ejecutado todavía: el pasado del bloque está vacío.');
+    el('block-present').innerHTML = execList(present,
+      'Nada corriendo ni esperando ahora mismo.');
+    el('block-future').innerHTML = future.length
+      ? '<ul class="plain">' + future.map(function (i) {
+          return '<li><strong>' + escapeHtml(i.name) + '</strong><br>' +
+            '<span class="note">' + escapeHtml(i.action) + ' cada ' +
+            i.intervalMinutes + ' min · próxima: ' +
+            escapeHtml(formatWhen(i.nextRunAt)) + '</span></li>';
+        }).join('') + '</ul>'
+      : '<p class="note">Sin automatizaciones activas: el futuro del ' +
+        'bloque aún no tiene fotogramas programados.</p>';
+    var frames = past.map(function (e) {
+      return { at: e.finishedAt || e.createdAt, label: 'Pasado · ' +
+        e.action + ' (' + e.status + ')' };
+    }).concat(present.map(function (e) {
+      return { at: e.createdAt, label: 'Presente · ' + e.action +
+        ' (' + e.status + ')' };
+    })).concat(future.map(function (i) {
+      return { at: i.nextRunAt, label: 'Futuro · ' + i.name +
+        ' (' + i.action + ')' };
+    })).filter(function (f) { return f.at; })
+      .sort(function (x, y) { return x.at < y.at ? -1 : 1; });
+    el('block-timeline').innerHTML = frames.length
+      ? frames.map(function (f) {
+          return '<li>' + escapeHtml(formatWhen(f.at)) + ' — ' +
+            escapeHtml(f.label) + '</li>';
+        }).join('')
+      : '<li class="note">El bloque está vacío: ejecuta una acción o ' +
+        'programa una automatización para poblarlo.</li>';
+  }
+
+  el('mode-lineal').addEventListener('click', function () {
+    blockMode = false; render(); save();
+  });
+  el('mode-bloque').addEventListener('click', function () {
+    blockMode = true; render(); save();
+  });
+
+  // --- Premisa 9: anillo, glosario, editor y propuestas ---
+  function renderPremisa9() {
+    var ring = el('premisa9-ring');
+    if (!ring) return;
+    ring.innerHTML = window.AionPremisa9.ringSvg(el('premisa9-program').value);
+    el('premisa9-glossary').innerHTML =
+      window.AionPremisa9.PREMISAS.map(function (p) {
+        return '<li><strong>' + p.glifo + ' ' + p.palabra + '</strong> ' +
+          '<span class="note">' + escapeHtml(p.significado) + '</span></li>';
+      }).join('');
+    var proposals = premisa9.proposals;
+    el('premisa9-proposals').innerHTML = proposals.length
+      ? proposals.map(function (p) {
+          var badgeCls = p.status === 'approved' ? 'ok'
+            : p.status === 'rejected' ? 'err' : 'warn';
+          var buttons = p.status === 'pending'
+            ? '<div class="actions">' +
+              '<button type="button" class="small" data-p9-approve="' +
+              escapeHtml(p.id) + '">Aprobar</button>' +
+              '<button type="button" class="small danger" data-p9-reject="' +
+              escapeHtml(p.id) + '">Rechazar</button></div>' : '';
+          return '<article class="automation"><h3>' + escapeHtml(p.detail) +
+            ' <span class="badge ' + badgeCls + '">' + escapeHtml(p.status) +
+            '</span></h3><p class="note">' +
+            escapeHtml(formatWhen(p.createdAt)) + ' · ' +
+            escapeHtml(p.kind) + '</p>' + buttons + '</article>';
+        }).join('')
+      : '<p class="note">Sin propuestas todavía.</p>';
+  }
+
+  el('premisa9-examples').innerHTML =
+    window.AionPremisa9.EJEMPLOS.map(function (ej, i) {
+      return '<button type="button" class="small secondary" ' +
+        'data-p9-example="' + i + '">' + escapeHtml(ej.titulo) + '</button>';
+    }).join(' ');
+  el('premisa9-program').value = window.AionPremisa9.EJEMPLOS[0].programa;
+  el('premisa9-program').addEventListener('input', renderPremisa9);
+  el('premisa9-examples').addEventListener('click', function (event) {
+    var idx = event.target.getAttribute &&
+      event.target.getAttribute('data-p9-example');
+    if (idx === null || idx === undefined) return;
+    el('premisa9-program').value =
+      window.AionPremisa9.EJEMPLOS[Number(idx)].programa;
+    renderPremisa9();
+    renderCapas();
+  });
+
+  el('premisa9-run').addEventListener('click', function () {
+    var result = premisa9.run(el('premisa9-program').value);
+    el('premisa9-output').innerHTML = result.ok
+      ? '<ol class="logs">' + result.steps.map(function (s) {
+          return '<li class="' + (s.error ? 'error' : 'success') + '">' +
+            escapeHtml(s.raw) + ' → ' + escapeHtml(s.result) + '</li>';
+        }).join('') + '</ol>'
+      : '<p class="note" role="alert">Programa rechazado, no se ejecutó ' +
+        'nada: ' + result.errors.map(function (e) {
+          return 'línea ' + e.line + ': ' + escapeHtml(e.message);
+        }).join('; ') + '</p>';
+    render(); save();
+  });
+
+  el('premisa9-proposals').addEventListener('click', function (event) {
+    var target = event.target;
+    if (!target.getAttribute) return;
+    var approveId = target.getAttribute('data-p9-approve');
+    var rejectId = target.getAttribute('data-p9-reject');
+    try {
+      if (approveId) premisa9.approveProposal(approveId);
+      else if (rejectId) premisa9.rejectProposal(rejectId);
+    } catch (error) {
+      machine.log('error', error.message);
+      el('premisa9-output').innerHTML =
+        '<p class="note" role="alert">' + escapeHtml(error.message) + '</p>';
+    }
+    render(); save();
+  });
+
+
+  // --- Capas del tiempo: lineal, circular, cruzado y bucles ---
+  function renderCapas() {
+    var box = el('capas-svg');
+    if (!box || !window.AionTiempo) return;
+    var duracion = Math.max(1, Number(el('capas-duracion').value) || 60);
+    var periodo = Math.max(1, Number(el('capas-periodo').value) || 15);
+    var inicio = Date.now() - duracion * 30000; // mitad de la duración
+    var capas = window.AionTiempo.capas(duracion, periodo, Date.now(), inicio);
+    box.innerHTML = window.AionTiempo.svgCruzado(
+      duracion, periodo, 300, Date.now(), inicio);
+    el('capas-resumen').innerHTML =
+      '<p class="note">Lineal: ' +
+      Math.round(capas.lineal.progreso * 100) + '% de ' + duracion +
+      ' min · Circular: ciclo ' + capas.circular.ciclo + ', fase ' +
+      Math.round(capas.circular.faseGrados) + '° de ' + periodo +
+      ' min · Cruzado: vuelta ' + capas.cruzado.punto.vuelta +
+      ' de ' + capas.cruzado.vueltasTotales +
+      ' en la hélice.</p>';
+    var bucles = premisa9.bucles || [];
+    el('capas-bucles').innerHTML = bucles.length
+      ? bucles.map(function (b) {
+          return '<article class="automation"><h3>' + escapeHtml(b.accion) +
+            ' <span class="badge">' + escapeHtml(b.estado) + '</span></h3>' +
+            '<p class="note">cada ' + b.cadaMin + ' min · vuelta ' +
+            b.vueltasHechas + '/' + b.veces +
+            (b.proximaVueltaEn ? ' · próxima: ' +
+              escapeHtml(formatWhen(b.proximaVueltaEn)) : '') +
+            '</p></article>';
+        }).join('')
+      : '<p class="note">Sin bucles todavía. Crea uno desde Premisa 9: ' +
+        '<code>AUTOMATIZAR contar-capitulos CADA 60 VECES 3</code>.</p>';
+  }
+  el('capas-duracion').addEventListener('input', renderCapas);
+  el('capas-periodo').addEventListener('input', renderCapas);
 
   restore();
   render();
