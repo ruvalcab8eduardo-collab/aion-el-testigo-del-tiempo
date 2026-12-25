@@ -24,14 +24,24 @@
 
   function Machine(options) {
     options = options || {};
-    this.state = 'idle'; // idle | running
+    this.state = 'idle'; // idle | running | paused
     this.actions = {}; // nombre -> function(params, ctx) => resultado o Promise
+    this.actionMeta = {}; // nombre -> { sensitive, objective }
     this.queue = []; // ejecuciones en espera (status: queued)
     this.executions = []; // historial completo, la más reciente primero
     this.logs = []; // eventos globales, el más reciente primero
     this.listeners = [];
     this.maxHistory = options.maxHistory || 50;
     this._processing = false;
+    /*
+     * Protocolo de límites: Machine solo persigue objetivos registrados
+     * y permitidos; lo sensible espera aprobación humana, y una parada
+     * total detiene la cola y las automatizaciones. Todo queda auditado.
+     */
+    this.paused = false; // parada total activa
+    this.allowedActions = null; // null = todas las registradas; lista = solo esas
+    this.audit = []; // registro de auditoría, el más reciente primero
+    if (options.allowedActions) this.allowedActions = options.allowedActions.slice();
   }
 
   Machine.prototype.on = function (listener) {
@@ -60,16 +70,147 @@
     return entry;
   };
 
-  Machine.prototype.register = function (name, handler) {
+  Machine.prototype.register = function (name, handler, meta) {
     if (!name || typeof handler !== 'function') {
       throw new Error('register(nombre, función) requiere un nombre y una función.');
     }
+    meta = meta || {};
     this.actions[name] = handler;
+    this.actionMeta[name] = {
+      sensitive: !!meta.sensitive,
+      objective: meta.objective ? String(meta.objective) : ''
+    };
     return this;
   };
 
   Machine.prototype.availableActions = function () {
     return Object.keys(this.actions).sort();
+  };
+
+  /* --- Protocolo de límites --- */
+
+  Machine.prototype._audit = function (type, detail, executionId) {
+    var entry = {
+      at: nowIso(),
+      type: type, // stop | resume | blocked | approval-requested | approved | rejected | limits
+      detail: String(detail),
+      executionId: executionId || null
+    };
+    this.audit.unshift(entry);
+    if (this.audit.length > this.maxHistory * 4) this.audit.length = this.maxHistory * 4;
+    this._emit('audit', entry);
+    return entry;
+  };
+
+  Machine.prototype.isAllowed = function (action) {
+    return !this.allowedActions || this.allowedActions.indexOf(action) !== -1;
+  };
+
+  Machine.prototype.isSensitive = function (action) {
+    return !!(this.actionMeta[action] && this.actionMeta[action].sensitive);
+  };
+
+  // Define la lista de objetivos permitidos (null = todas las registradas).
+  Machine.prototype.setAllowedActions = function (actions) {
+    this.allowedActions = actions ? actions.slice() : null;
+    this._audit('limits', 'Objetivos permitidos: ' +
+      (this.allowedActions ? this.allowedActions.join(', ') : 'todas las acciones registradas'));
+    this.log('info', 'Protocolo de límites actualizado');
+    this._emit('limits', this.limits());
+    return this.limits();
+  };
+
+  Machine.prototype.limits = function () {
+    var self = this;
+    return {
+      paused: this.paused,
+      allowedActions: this.allowedActions ? this.allowedActions.slice() : null,
+      objectives: this.availableActions().map(function (name) {
+        return {
+          action: name,
+          objective: self.actionMeta[name].objective,
+          sensitive: self.actionMeta[name].sensitive,
+          allowed: self.isAllowed(name)
+        };
+      }),
+      pendingApprovals: this.executions.filter(function (e) {
+        return e.status === 'awaiting-approval';
+      }).length
+    };
+  };
+
+  /*
+   * Parada total: cancela lo que espera en cola y bloquea todo
+   * procesamiento nuevo hasta reanudar. Lo que ya está corriendo no se
+   * puede interrumpir en JS: termina, pero nada más arranca tras él.
+   */
+  Machine.prototype.emergencyStop = function (reason) {
+    var self = this;
+    this.paused = true;
+    var cancelled = 0;
+    this.queue.forEach(function (execution) {
+      execution.status = 'cancelled';
+      execution.finishedAt = nowIso();
+      execution.error = 'Cancelada por parada total';
+      self._record(execution, 'cancelled', execution.error);
+      self._emit('execution', execution);
+      cancelled += 1;
+    });
+    this.queue = [];
+    if (!this._processing) this._setState('paused');
+    this._audit('stop', 'Parada total activada' + (reason ? ': ' + reason : '') +
+      ' (' + cancelled + ' en cola canceladas)');
+    this.log('error', 'Parada total: Machine detenida, ' + cancelled + ' en cola canceladas');
+    this._emit('limits', this.limits());
+    return cancelled;
+  };
+
+  Machine.prototype.resumeAll = function () {
+    this.paused = false;
+    this._audit('resume', 'Machine reanudada por decisión humana');
+    this.log('info', 'Machine reanudada');
+    this._emit('limits', this.limits());
+    this._process();
+  };
+
+  // Compuerta de aprobación humana para acciones sensibles.
+  Machine.prototype.approve = function (executionId) {
+    var execution = this._byExecutionId(executionId);
+    if (!execution || execution.status !== 'awaiting-approval') {
+      throw new Error('No hay una aprobación pendiente con ese id.');
+    }
+    execution.status = 'queued';
+    this._record(execution, 'approved', 'Aprobada por una persona');
+    this._audit('approved', 'Acción sensible aprobada: ' + execution.action, execution.id);
+    this.log('info', 'Aprobada: ' + execution.action, execution.id);
+    this.queue.push(execution);
+    this._emit('execution', execution);
+    this._emit('limits', this.limits());
+    this._process();
+    return execution;
+  };
+
+  Machine.prototype.reject = function (executionId) {
+    var execution = this._byExecutionId(executionId);
+    if (!execution || execution.status !== 'awaiting-approval') {
+      throw new Error('No hay una aprobación pendiente con ese id.');
+    }
+    execution.status = 'rejected';
+    execution.finishedAt = nowIso();
+    execution.error = 'Rechazada por una persona';
+    this._record(execution, 'rejected', execution.error);
+    this._audit('rejected', 'Acción sensible rechazada: ' + execution.action, execution.id);
+    this.log('error', 'Rechazada: ' + execution.action, execution.id);
+    this._emit('execution', execution);
+    this._emit('limits', this.limits());
+    return execution;
+  };
+
+  Machine.prototype._byExecutionId = function (id) {
+    for (var i = 0; i < this.executions.length; i += 1) {
+      if (this.executions[i].id === id) return this.executions[i];
+    }
+    return null;
   };
 
   /*
@@ -82,7 +223,9 @@
       id: uniqueId(),
       action: String(action),
       params: params || {},
-      status: 'queued', // queued | running | success | error
+      // queued | awaiting-approval | running | success | error |
+      // blocked | cancelled | rejected
+      status: 'queued',
       origin: origin || 'panel',
       createdAt: nowIso(),
       startedAt: null,
@@ -92,9 +235,38 @@
       error: null,
       events: []
     };
-    this._record(execution, 'queued', 'Ejecución encolada: ' + execution.action);
     this.executions.unshift(execution);
     if (this.executions.length > this.maxHistory) this.executions.length = this.maxHistory;
+
+    // Límite 1: solo objetivos permitidos. Fuera de la lista, no corre.
+    if (!this.isAllowed(execution.action)) {
+      execution.status = 'blocked';
+      execution.finishedAt = nowIso();
+      execution.error = 'Objetivo no permitido por el protocolo de límites: ' +
+        execution.action;
+      this._record(execution, 'blocked', execution.error);
+      this._audit('blocked', execution.error + ' (origen: ' + execution.origin + ')',
+        execution.id);
+      this.log('error', 'Bloqueada: ' + execution.action, execution.id);
+      this._emit('execution', execution);
+      this._emit('limits', this.limits());
+      return execution;
+    }
+
+    // Límite 2: lo sensible espera aprobación humana antes de encolarse.
+    if (this.isSensitive(execution.action)) {
+      execution.status = 'awaiting-approval';
+      this._record(execution, 'awaiting-approval',
+        'Acción sensible: esperando aprobación humana');
+      this._audit('approval-requested', 'Aprobación solicitada: ' +
+        execution.action + ' (origen: ' + execution.origin + ')', execution.id);
+      this.log('info', 'Esperando aprobación: ' + execution.action, execution.id);
+      this._emit('execution', execution);
+      this._emit('limits', this.limits());
+      return execution;
+    }
+
+    this._record(execution, 'queued', 'Ejecución encolada: ' + execution.action);
     this.queue.push(execution);
     this.log('info', 'Encolada: ' + execution.action + ' (' + execution.id + ')', execution.id);
     this._emit('execution', execution);
@@ -116,6 +288,11 @@
   Machine.prototype._process = function () {
     var self = this;
     if (this._processing) return;
+    // Límite 3: con la parada total activa, nada nuevo arranca.
+    if (this.paused) {
+      this._setState('paused');
+      return;
+    }
     var execution = this.queue.shift();
     if (!execution) {
       this._setState('idle');
@@ -173,7 +350,11 @@
   };
 
   Machine.prototype.stats = function () {
-    var stats = { queued: 0, running: 0, success: 0, error: 0, total: this.executions.length };
+    var stats = {
+      queued: 0, running: 0, success: 0, error: 0,
+      'awaiting-approval': 0, blocked: 0, cancelled: 0, rejected: 0,
+      total: this.executions.length
+    };
     this.executions.forEach(function (e) {
       if (Object.prototype.hasOwnProperty.call(stats, e.status)) stats[e.status] += 1;
     });
@@ -181,19 +362,24 @@
   };
 
   Machine.prototype.clearHistory = function () {
-    // No borra lo que está en cola o ejecutándose.
+    // No borra lo que está en cola, ejecutándose o esperando aprobación.
+    // El registro de auditoría tampoco se borra: es la memoria del protocolo.
     this.executions = this.executions.filter(function (e) {
-      return e.status === 'queued' || e.status === 'running';
+      return e.status === 'queued' || e.status === 'running' ||
+        e.status === 'awaiting-approval';
     });
     this.logs = [];
-    this.log('info', 'Historial limpiado desde el panel');
+    this.log('info', 'Historial limpiado desde el panel (auditoría conservada)');
     this._emit('history-cleared', null);
   };
 
   Machine.prototype.snapshot = function () {
     return {
       executions: this.executions,
-      logs: this.logs
+      logs: this.logs,
+      paused: this.paused,
+      allowedActions: this.allowedActions,
+      audit: this.audit
     };
   };
 
@@ -211,7 +397,14 @@
       return e;
     });
     this.logs = (snapshot.logs || []).slice(0, this.maxHistory * 4);
+    // El protocolo sobrevive a la recarga: parada, límites y auditoría.
+    // Una aprobación pendiente sigue pendiente: no corre sola al abrir.
+    this.paused = !!snapshot.paused;
+    this.allowedActions = snapshot.allowedActions || null;
+    this.audit = (snapshot.audit || []).slice(0, this.maxHistory * 4);
+    if (this.paused) this._setState('paused');
     this._emit('restored', null);
+    this._emit('limits', this.limits());
   };
 
   /*
@@ -257,14 +450,17 @@
     machine.on(function (event) {
       if (event.type !== 'execution' || !event.payload) return;
       var execution = event.payload;
-      if (execution.status !== 'success' && execution.status !== 'error') return;
+      var terminal = ['success', 'error', 'blocked', 'rejected', 'cancelled'];
+      if (terminal.indexOf(execution.status) === -1 &&
+          execution.status !== 'awaiting-approval') return;
       var item = self._byId(execution.params && execution.params.automationId);
       if (!item || item.lastExecutionId !== execution.id) return;
       item.lastStatus = execution.status;
       item.lastFinishedAt = execution.finishedAt;
       item.lastResult = execution.result;
       item.lastError = execution.error;
-      item.pendingExecutionId = null;
+      // Esperando aprobación sigue pendiente: no se solapa otra encima.
+      if (execution.status !== 'awaiting-approval') item.pendingExecutionId = null;
       item.updatedAt = new Date(self._now()).toISOString();
       self.onChange();
     });
@@ -390,18 +586,50 @@
     }
   };
 
+  // Parada total también para automatizaciones: desprograma todo sin
+  // borrar ni cambiar el enabled de cada una; al reanudar, las activas
+  // se reprograman desde ese momento.
+  Automations.prototype.pauseAll = function () {
+    var self = this;
+    this.items.forEach(function (item) {
+      self._unschedule(item);
+      item.nextRunAt = null;
+    });
+    this.machine.log('error', 'Parada total: automatizaciones desprogramadas');
+    this.onChange();
+  };
+
+  Automations.prototype.resumeAll = function () {
+    var self = this;
+    this.items.forEach(function (item) {
+      if (item.enabled) {
+        self._schedule(item, self._now() + item.intervalMinutes * 60000);
+      }
+    });
+    this.machine.log('info', 'Automatizaciones reactivas reprogramadas');
+    this.onChange();
+  };
+
   Automations.prototype._fire = function (id) {
     var item = this._byId(id);
     if (!item || !item.enabled) return;
     var now = this._now();
     // Reprograma primero: el ritmo no depende de cuánto tarde la tarea.
     this._schedule(item, now + item.intervalMinutes * 60000);
+    // Con la parada total activa, ninguna automatización dispara.
+    if (this.machine.paused) {
+      this.machine.log('info', 'Automatización ' + item.name +
+        ': parada total activa, no se ejecuta');
+      this.onChange();
+      return;
+    }
     // Sin solapar: si su ejecución anterior sigue en cola o corriendo,
     // esta vez se salta (ya quedó reprogramada la siguiente).
     var pending = item.pendingExecutionId && this.machine.executions.some(
       function (e) {
         return e.id === item.pendingExecutionId &&
-          (e.status === 'queued' || e.status === 'running');
+          (e.status === 'queued' || e.status === 'running' ||
+           e.status === 'awaiting-approval');
       });
     if (pending) {
       this.machine.log('info', 'Automatización ' + item.name +

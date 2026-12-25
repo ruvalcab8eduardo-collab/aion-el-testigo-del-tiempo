@@ -273,3 +273,169 @@ test('crear/editar/eliminar valida datos y deja eventos en logs', () => {
     assert.ok(machine.logs.some((l) => l.message.includes(word)), word);
   }
 });
+
+/* --- Protocolo de límites --- */
+
+test('parada total cancela la cola y nada nuevo arranca hasta reanudar', async () => {
+  const machine = new Machine();
+  let release;
+  let runs = 0;
+  machine.register('lenta', () => new Promise((resolve) => { release = resolve; }));
+  machine.register('contar', () => { runs += 1; return runs; });
+
+  const running = machine.enqueue('lenta', {}, 'prueba');
+  const queued = machine.enqueue('contar', {}, 'prueba');
+  assert.equal(running.status, 'running');
+  assert.equal(queued.status, 'queued');
+
+  const cancelled = machine.emergencyStop('prueba');
+  assert.equal(cancelled, 1);
+  assert.equal(queued.status, 'cancelled');
+  assert.equal(machine.paused, true);
+  assert.ok(machine.audit.some((a) => a.type === 'stop'));
+
+  const during = machine.enqueue('contar', {}, 'prueba');
+  release('listo');
+  await waitFor(machine, () => running.status === 'success');
+  await tick();
+  assert.equal(runs, 0); // encolada durante la parada: no arrancó
+  assert.equal(during.status, 'queued');
+  assert.equal(machine.state, 'paused');
+
+  machine.resumeAll();
+  await waitFor(machine, () => during.status === 'success' && machine.state === 'idle');
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'resume'));
+});
+
+test('acción sensible espera aprobación humana: aprobar la ejecuta', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; return 'ok'; },
+    { sensitive: true, objective: 'Publicar algo' });
+
+  const execution = machine.enqueue('publicar', {}, 'automatización');
+  await tick();
+  assert.equal(execution.status, 'awaiting-approval');
+  assert.equal(runs, 0);
+  assert.equal(machine.limits().pendingApprovals, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'approval-requested'));
+
+  machine.approve(execution.id);
+  await waitFor(machine, () => execution.status === 'success');
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'approved'));
+  assert.throws(() => machine.approve(execution.id), /aprobación pendiente/);
+});
+
+test('acción sensible rechazada nunca corre y queda auditada', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; }, { sensitive: true });
+
+  const execution = machine.enqueue('publicar', {}, 'panel');
+  machine.reject(execution.id);
+  await tick();
+  assert.equal(execution.status, 'rejected');
+  assert.equal(runs, 0);
+  assert.equal(machine.stats().rejected, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'rejected'));
+});
+
+test('objetivo fuera de la lista permitida queda bloqueado', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('permitida', () => { runs += 1; return 'ok'; },
+    { objective: 'Objetivo permitido' });
+  machine.register('otra', () => { runs += 10; });
+  machine.setAllowedActions(['permitida']);
+
+  const blocked = machine.enqueue('otra', {}, 'prueba');
+  const allowed = machine.enqueue('permitida', {}, 'prueba');
+  await waitFor(machine, () => allowed.status === 'success');
+  assert.equal(blocked.status, 'blocked');
+  assert.match(blocked.error, /no permitido/);
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'blocked'));
+  const objectives = machine.limits().objectives;
+  assert.equal(objectives.find((o) => o.action === 'otra').allowed, false);
+  assert.equal(objectives.find((o) => o.action === 'permitida').objective,
+    'Objetivo permitido');
+});
+
+test('automatizaciones: parada total desprograma y reanudar reprograma', async () => {
+  const { clock, machine, automations, runs } = automationSetup();
+  automations.create({ name: 'Vigilada', action: 'contar', intervalMinutes: 5 });
+
+  machine.emergencyStop('prueba');
+  automations.pauseAll();
+  assert.equal(clock.pending(), 0);
+  clock.advance(30 * 60000);
+  await tick();
+  assert.equal(runs(), 0);
+
+  machine.resumeAll();
+  automations.resumeAll();
+  clock.advance(5 * 60000);
+  await tick();
+  assert.equal(runs(), 1);
+  automations.dispose();
+});
+
+test('automatización sensible no se solapa mientras espera aprobación', async () => {
+  const clock = fakeClock(Date.parse('2026-12-25T14:00:00.000Z'));
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; }, { sensitive: true });
+  const automations = new Automations(machine, {
+    now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout
+  });
+  const item = automations.create({
+    name: 'Publicar seguido', action: 'publicar', intervalMinutes: 1
+  });
+
+  clock.advance(60000);
+  await tick();
+  assert.equal(machine.executions.length, 1);
+  assert.equal(machine.executions[0].status, 'awaiting-approval');
+  assert.equal(item.lastStatus, 'awaiting-approval');
+  clock.advance(3 * 60000); // vence más veces: no acumula solicitudes
+  await tick();
+  assert.equal(machine.executions.length, 1);
+  assert.equal(runs, 0);
+
+  machine.approve(machine.executions[0].id);
+  await tick();
+  assert.equal(runs, 1);
+  assert.equal(item.lastStatus, 'success');
+  automations.dispose();
+});
+
+test('protocolo persiste: parada, auditoría y aprobación sobreviven a recarga', async () => {
+  const machine = new Machine();
+  machine.register('publicar', () => 'ok', { sensitive: true });
+  const pending = machine.enqueue('publicar', {}, 'panel');
+  machine.emergencyStop('antes de recargar');
+  const saved = JSON.parse(JSON.stringify(machine.snapshot()));
+
+  const restored = new Machine();
+  let runs = 0;
+  restored.register('publicar', () => { runs += 1; return 'ok'; },
+    { sensitive: true });
+  restored.restore(saved);
+  assert.equal(restored.paused, true);
+  assert.equal(restored.state, 'paused');
+  assert.ok(restored.audit.some((a) => a.type === 'stop'));
+  const restoredPending = restored.executions.find((e) => e.id === pending.id);
+  assert.equal(restoredPending.status, 'awaiting-approval');
+
+  restored.approve(pending.id); // aprobada, pero la parada sigue activa
+  await tick();
+  assert.equal(runs, 0);
+  restored.resumeAll();
+  await waitFor(restored, () => restoredPending.status === 'success');
+  assert.equal(runs, 1);
+
+  restored.clearHistory();
+  assert.ok(restored.audit.length > 0); // la auditoría no se borra
+});
