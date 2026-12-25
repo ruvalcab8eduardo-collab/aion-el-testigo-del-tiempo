@@ -95,3 +95,30 @@ test('Premisa 9 EJECUTAR DURANTE registra la capa lineal', async () => {
   await new Promise((r) => setImmediate(r));
   assert.strictEqual(machine.executions[0].status, 'success');
 });
+
+test('bucle vivo: cada vuelta cuenta y al completar pausa su automatización', async () => {
+  const { machine, automations, p9 } = sistema();
+  p9.run('AUTOMATIZAR contar-capitulos CADA 60 VECES 2');
+  const bucle = p9.bucles[0];
+  const item = automations.list()[0];
+  assert.strictEqual(bucle.automationId, item.id);
+  automations._fire(item.id);
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(bucle.vueltasHechas, 1);
+  assert.strictEqual(bucle.estado, 'activo');
+  automations._fire(item.id);
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(bucle.vueltasHechas, 2);
+  assert.strictEqual(bucle.estado, 'completado');
+  assert.strictEqual(automations.list()[0].enabled, false);
+  automations.pauseAll();
+});
+
+test('cancelar un bucle pausa su automatización', () => {
+  const { automations, p9 } = sistema();
+  p9.run('AUTOMATIZAR contar-capitulos CADA 60 VECES 5');
+  p9.cancelarBucle(p9.bucles[0].id);
+  assert.strictEqual(p9.bucles[0].estado, 'cancelado');
+  assert.strictEqual(automations.list()[0].enabled, false);
+  automations.pauseAll();
+});
