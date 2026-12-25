@@ -74,12 +74,36 @@
   </section>
 
   <section aria-labelledby="auto-titulo">
-    <h2 id="auto-titulo">Automatizaciones y configuración</h2>
+    <h2 id="auto-titulo">Automatizaciones</h2>
+    <p class="note">Programa acciones seguras de Machine para que se ejecuten
+      solas cada cierto número de minutos, mientras este panel esté abierto.
+      Cada ejecución queda en el historial con origen «automatización».</p>
+    <form id="auto-form" class="auto-form">
+      <label>Nombre
+        <input type="text" id="auto-name" maxlength="80" required
+          placeholder="Ej. Revisar estado seguido"></label>
+      <label>Acción
+        <select id="auto-action">
+          <option value="revisar-estado">Revisar estado del proyecto</option>
+          <option value="contar-capitulos">Contar capítulos (27)</option>
+          <option value="generar-resumen">Generar resumen de ejecuciones</option>
+          <option value="simular-error">Simular un error</option>
+        </select></label>
+      <label>Cada (minutos)
+        <input type="number" id="auto-interval" min="1" max="10080" step="1"
+          value="60" required></label>
+      <label class="auto-check"><input type="checkbox" id="auto-enabled" checked>
+        Activa</label>
+      <div class="actions">
+        <button type="submit" id="auto-submit">Crear automatización</button>
+        <button type="button" id="auto-cancel" class="secondary" hidden>Cancelar edición</button>
+      </div>
+      <p class="note" id="auto-error" role="alert"></p>
+    </form>
+    <div id="automations"><p class="note">Todavía no hay automatizaciones.</p></div>
+    <h3>Configuración</h3>
     <label><input type="checkbox" id="config-persist" checked>
-      Guardar historial y logs en este navegador</label><br>
-    <label><input type="checkbox" id="config-auto">
-      Automatización de ejemplo: revisar el estado cada 60 segundos</label>
-    <p class="note" id="auto-state">Automatización apagada.</p>
+      Guardar historial, logs y automatizaciones en este navegador</label>
   </section>
 
   <section aria-labelledby="historial-titulo">

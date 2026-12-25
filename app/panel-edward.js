@@ -5,7 +5,8 @@
   var STORAGE_KEY = 'aion-panel-edward-v1';
   var machine = new window.AionMachine.Machine();
   var persist = true;
-  var autoTimer = null;
+  var automations = null;
+  var editingAutomationId = null;
 
   function delay(ms) {
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
@@ -42,19 +43,40 @@
     });
   });
 
+  // --- Automatizaciones programables sobre Machine ---
+  automations = new window.AionMachine.Automations(machine, {
+    onChange: function () { render(); save(); }
+  });
+
   // --- Persistencia local ---
   function save() {
     if (!persist) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(machine.snapshot()));
+      var snapshot = machine.snapshot();
+      snapshot.automations = automations ? automations.snapshot() : [];
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch (e) { /* almacenamiento no disponible: el panel sigue funcionando */ }
   }
 
   function restore() {
+    var snapshot = null;
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) machine.restore(JSON.parse(raw));
+      if (raw) snapshot = JSON.parse(raw);
     } catch (e) { /* historial ilegible: se empieza de cero */ }
+    if (snapshot) machine.restore(snapshot);
+    if (snapshot && Array.isArray(snapshot.automations)) {
+      automations.restore(snapshot.automations);
+    } else {
+      // Primera vez (o datos de la versión anterior): la automatización de
+      // ejemplo queda integrada en el sistema nuevo, pausada como antes.
+      automations.create({
+        name: 'Ejemplo: revisar el estado',
+        action: 'revisar-estado',
+        intervalMinutes: 1,
+        enabled: false
+      });
+    }
   }
 
   // --- Render ---
@@ -93,6 +115,8 @@
       }).join('');
     }
 
+    renderAutomations();
+
     var logs = el('logs');
     logs.innerHTML = machine.logs.length
       ? machine.logs.map(function (l) {
@@ -100,6 +124,55 @@
             ' — ' + escapeHtml(l.message) + '</li>';
         }).join('')
       : '<li class="note">Sin eventos todavía.</li>';
+  }
+
+  function formatWhen(iso) {
+    if (!iso) return '—';
+    var date = new Date(iso);
+    return isNaN(date.getTime()) ? iso : date.toLocaleString('es-MX');
+  }
+
+  function renderAutomations() {
+    var container = el('automations');
+    if (!container || !automations) return;
+    var items = automations.list();
+    if (!items.length) {
+      container.innerHTML = '<p class="note">Todavía no hay automatizaciones. ' +
+        'Crea la primera con el formulario de arriba.</p>';
+      return;
+    }
+    container.innerHTML = items.map(function (item) {
+      var last = 'sin ejecuciones todavía';
+      if (item.lastRunAt) {
+        last = formatWhen(item.lastRunAt) + ' · ' + escapeHtml(item.lastStatus || '—');
+        if (item.lastStatus === 'error' && item.lastError) {
+          last += ' · ' + escapeHtml(item.lastError);
+        } else if (item.lastStatus === 'success') {
+          var result = JSON.stringify(item.lastResult);
+          if (result && result.length > 120) result = result.slice(0, 117) + '…';
+          last += ' · ' + escapeHtml(result || 'sin resultado');
+        }
+      }
+      var stateBadge = item.enabled
+        ? '<span class="badge ok">activa</span>'
+        : '<span class="badge warn">pausada</span>';
+      var toggle = item.enabled
+        ? '<button type="button" class="small secondary" data-auto-pause="' +
+          escapeHtml(item.id) + '">Pausar</button>'
+        : '<button type="button" class="small" data-auto-resume="' +
+          escapeHtml(item.id) + '">Reactivar</button>';
+      return '<article class="automation"><h3>' + escapeHtml(item.name) + ' ' +
+        stateBadge + '</h3>' +
+        '<p>Acción: <strong>' + escapeHtml(item.action) + '</strong> · cada ' +
+        item.intervalMinutes + ' min</p>' +
+        '<p>Próxima ejecución: ' + formatWhen(item.nextRunAt) + '</p>' +
+        '<p>Última ejecución: ' + last + '</p>' +
+        '<div class="actions">' + toggle +
+        '<button type="button" class="small secondary" data-auto-edit="' +
+        escapeHtml(item.id) + '">Editar</button>' +
+        '<button type="button" class="small danger" data-auto-delete="' +
+        escapeHtml(item.id) + '">Eliminar</button></div></article>';
+    }).join('');
   }
 
   machine.on(function () { render(); save(); });
@@ -121,17 +194,81 @@
     }
   });
 
-  el('config-auto').addEventListener('change', function (event) {
-    if (event.target.checked) {
-      autoTimer = setInterval(function () {
-        machine.enqueue('revisar-estado', {}, 'automatizacion');
-      }, 60000);
-      el('auto-state').textContent = 'Automatización encendida: revisa el estado cada 60 segundos.';
-    } else {
-      clearInterval(autoTimer);
-      autoTimer = null;
-      el('auto-state').textContent = 'Automatización apagada.';
+  function resetAutomationForm() {
+    editingAutomationId = null;
+    el('auto-name').value = '';
+    el('auto-action').value = 'revisar-estado';
+    el('auto-interval').value = '60';
+    el('auto-enabled').checked = true;
+    el('auto-submit').textContent = 'Crear automatización';
+    el('auto-cancel').hidden = true;
+    el('auto-error').textContent = '';
+  }
+
+  el('auto-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var action = el('auto-action').value;
+    var data = {
+      name: el('auto-name').value,
+      action: action,
+      params: action === 'contar-capitulos' ? { total: 27 } : {},
+      intervalMinutes: Number(el('auto-interval').value),
+      enabled: el('auto-enabled').checked
+    };
+    try {
+      if (editingAutomationId) {
+        automations.update(editingAutomationId, data);
+      } else {
+        automations.create(data);
+      }
+      resetAutomationForm();
+    } catch (error) {
+      el('auto-error').textContent = error.message;
     }
+    render(); save();
+  });
+
+  el('auto-cancel').addEventListener('click', resetAutomationForm);
+
+  el('automations').addEventListener('click', function (event) {
+    var target = event.target;
+    if (!target.getAttribute) return;
+    var pauseId = target.getAttribute('data-auto-pause');
+    var resumeId = target.getAttribute('data-auto-resume');
+    var editId = target.getAttribute('data-auto-edit');
+    var deleteId = target.getAttribute('data-auto-delete');
+    try {
+      if (pauseId) automations.pause(pauseId);
+      else if (resumeId) automations.resume(resumeId);
+      else if (deleteId) {
+        var item = automations.list().filter(function (a) {
+          return a.id === deleteId;
+        })[0];
+        if (!item || window.confirm('¿Eliminar la automatización «' +
+            item.name + '»?')) {
+          automations.remove(deleteId);
+          if (editingAutomationId === deleteId) resetAutomationForm();
+        }
+      } else if (editId) {
+        var editing = automations.list().filter(function (a) {
+          return a.id === editId;
+        })[0];
+        if (editing) {
+          editingAutomationId = editing.id;
+          el('auto-name').value = editing.name;
+          el('auto-action').value = editing.action;
+          el('auto-interval').value = editing.intervalMinutes;
+          el('auto-enabled').checked = editing.enabled;
+          el('auto-submit').textContent = 'Guardar cambios';
+          el('auto-cancel').hidden = false;
+          el('auto-error').textContent = '';
+          el('auto-name').focus();
+        }
+      }
+    } catch (error) {
+      el('auto-error').textContent = error.message;
+    }
+    render(); save();
   });
 
   el('clear-history').addEventListener('click', function () {
@@ -140,7 +277,9 @@
   });
 
   el('export-history').addEventListener('click', function () {
-    var blob = new Blob([JSON.stringify(machine.snapshot(), null, 2)],
+    var snapshot = machine.snapshot();
+    snapshot.automations = automations.snapshot();
+    var blob = new Blob([JSON.stringify(snapshot, null, 2)],
       { type: 'application/json' });
     var link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
