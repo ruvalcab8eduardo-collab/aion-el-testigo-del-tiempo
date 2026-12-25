@@ -214,7 +214,277 @@
     this._emit('restored', null);
   };
 
-  var api = { Machine: Machine, uniqueId: uniqueId };
+  /*
+   * Automations — automatizaciones programables sobre Machine.
+   * Cada automatización ejecuta una acción registrada cada cierto número
+   * de minutos mientras el panel esté abierto. Sin red ni efectos reales:
+   * solo encola acciones seguras de Machine con origen "automatización".
+   * El reloj y los timers son inyectables para probar sin esperar de verdad.
+   */
+  var MIN_INTERVAL_MINUTES = 1;
+  var MAX_INTERVAL_MINUTES = 10080; // una semana
+
+  function validateAutomation(machine, data) {
+    var name = String(data.name || '').trim();
+    if (!name) throw new Error('La automatización necesita un nombre.');
+    if (name.length > 80) throw new Error('El nombre no puede pasar de 80 caracteres.');
+    var action = String(data.action || '');
+    if (!machine.actions[action]) {
+      throw new Error('Acción no registrada: ' + action);
+    }
+    var interval = Number(data.intervalMinutes);
+    if (!isFinite(interval) || interval < MIN_INTERVAL_MINUTES ||
+        interval > MAX_INTERVAL_MINUTES) {
+      throw new Error('El intervalo debe estar entre ' + MIN_INTERVAL_MINUTES +
+        ' y ' + MAX_INTERVAL_MINUTES + ' minutos.');
+    }
+    return { name: name, action: action, intervalMinutes: interval };
+  }
+
+  function Automations(machine, options) {
+    options = options || {};
+    this.machine = machine;
+    this.items = []; // automatizaciones, en orden de creación
+    this._timers = {}; // id -> timer
+    this._now = options.now || function () { return Date.now(); };
+    this._setTimeout = options.setTimeout ||
+      function (fn, ms) { return setTimeout(fn, ms); };
+    this._clearTimeout = options.clearTimeout ||
+      function (timer) { clearTimeout(timer); };
+    this.onChange = options.onChange || function () {};
+
+    var self = this;
+    machine.on(function (event) {
+      if (event.type !== 'execution' || !event.payload) return;
+      var execution = event.payload;
+      if (execution.status !== 'success' && execution.status !== 'error') return;
+      var item = self._byId(execution.params && execution.params.automationId);
+      if (!item || item.lastExecutionId !== execution.id) return;
+      item.lastStatus = execution.status;
+      item.lastFinishedAt = execution.finishedAt;
+      item.lastResult = execution.result;
+      item.lastError = execution.error;
+      item.pendingExecutionId = null;
+      item.updatedAt = new Date(self._now()).toISOString();
+      self.onChange();
+    });
+  }
+
+  Automations.prototype._byId = function (id) {
+    for (var i = 0; i < this.items.length; i += 1) {
+      if (this.items[i].id === id) return this.items[i];
+    }
+    return null;
+  };
+
+  Automations.prototype.list = function () {
+    return this.items.slice();
+  };
+
+  Automations.prototype.create = function (data) {
+    data = data || {};
+    var valid = validateAutomation(this.machine, data);
+    var now = this._now();
+    var item = {
+      id: uniqueId(),
+      name: valid.name,
+      action: valid.action,
+      params: data.params || {},
+      intervalMinutes: valid.intervalMinutes,
+      enabled: data.enabled !== false,
+      createdAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      nextRunAt: null,
+      lastRunAt: null,
+      lastFinishedAt: null,
+      lastExecutionId: null,
+      lastStatus: null,
+      lastResult: null,
+      lastError: null,
+      pendingExecutionId: null
+    };
+    this.items.push(item);
+    this.machine.log('info', 'Automatización creada: ' + item.name +
+      ' (' + item.action + ' cada ' + item.intervalMinutes + ' min)');
+    if (item.enabled) this._schedule(item, now + item.intervalMinutes * 60000);
+    this.onChange();
+    return item;
+  };
+
+  Automations.prototype.update = function (id, patch) {
+    var item = this._byId(id);
+    if (!item) throw new Error('Automatización no encontrada.');
+    patch = patch || {};
+    var valid = validateAutomation(this.machine, {
+      name: patch.name !== undefined ? patch.name : item.name,
+      action: patch.action !== undefined ? patch.action : item.action,
+      intervalMinutes: patch.intervalMinutes !== undefined
+        ? patch.intervalMinutes : item.intervalMinutes
+    });
+    item.name = valid.name;
+    item.action = valid.action;
+    item.intervalMinutes = valid.intervalMinutes;
+    if (patch.params !== undefined) item.params = patch.params || {};
+    if (patch.enabled !== undefined) item.enabled = !!patch.enabled;
+    item.updatedAt = new Date(this._now()).toISOString();
+    this.machine.log('info', 'Automatización editada: ' + item.name +
+      ' (' + item.action + ' cada ' + item.intervalMinutes + ' min)');
+    if (item.enabled) {
+      this._schedule(item, this._now() + item.intervalMinutes * 60000);
+    } else {
+      this._unschedule(item);
+      item.nextRunAt = null;
+    }
+    this.onChange();
+    return item;
+  };
+
+  Automations.prototype.pause = function (id) {
+    var item = this._byId(id);
+    if (!item) throw new Error('Automatización no encontrada.');
+    item.enabled = false;
+    item.updatedAt = new Date(this._now()).toISOString();
+    this._unschedule(item);
+    item.nextRunAt = null;
+    this.machine.log('info', 'Automatización pausada: ' + item.name);
+    this.onChange();
+    return item;
+  };
+
+  Automations.prototype.resume = function (id) {
+    var item = this._byId(id);
+    if (!item) throw new Error('Automatización no encontrada.');
+    item.enabled = true;
+    item.updatedAt = new Date(this._now()).toISOString();
+    this.machine.log('info', 'Automatización reactivada: ' + item.name);
+    this._schedule(item, this._now() + item.intervalMinutes * 60000);
+    this.onChange();
+    return item;
+  };
+
+  Automations.prototype.remove = function (id) {
+    var item = this._byId(id);
+    if (!item) throw new Error('Automatización no encontrada.');
+    this._unschedule(item);
+    this.items = this.items.filter(function (other) { return other.id !== id; });
+    this.machine.log('info', 'Automatización eliminada: ' + item.name);
+    this.onChange();
+    return item;
+  };
+
+  Automations.prototype._schedule = function (item, nextRunMs) {
+    this._unschedule(item);
+    item.nextRunAt = new Date(nextRunMs).toISOString();
+    var self = this;
+    var delay = Math.max(0, nextRunMs - this._now());
+    this._timers[item.id] = this._setTimeout(function () {
+      delete self._timers[item.id];
+      self._fire(item.id);
+    }, delay);
+  };
+
+  Automations.prototype._unschedule = function (item) {
+    if (this._timers[item.id] !== undefined) {
+      this._clearTimeout(this._timers[item.id]);
+      delete this._timers[item.id];
+    }
+  };
+
+  Automations.prototype._fire = function (id) {
+    var item = this._byId(id);
+    if (!item || !item.enabled) return;
+    var now = this._now();
+    // Reprograma primero: el ritmo no depende de cuánto tarde la tarea.
+    this._schedule(item, now + item.intervalMinutes * 60000);
+    // Sin solapar: si su ejecución anterior sigue en cola o corriendo,
+    // esta vez se salta (ya quedó reprogramada la siguiente).
+    var pending = item.pendingExecutionId && this.machine.executions.some(
+      function (e) {
+        return e.id === item.pendingExecutionId &&
+          (e.status === 'queued' || e.status === 'running');
+      });
+    if (pending) {
+      this.machine.log('info', 'Automatización ' + item.name +
+        ': ejecución anterior aún pendiente, se salta esta vez');
+      this.onChange();
+      return;
+    }
+    var params = {};
+    Object.keys(item.params || {}).forEach(function (key) {
+      params[key] = item.params[key];
+    });
+    params.automationId = item.id;
+    params.automationName = item.name;
+    var execution = this.machine.enqueue(item.action, params, 'automatización');
+    item.pendingExecutionId = execution.id;
+    item.lastExecutionId = execution.id;
+    item.lastRunAt = execution.createdAt;
+    item.lastStatus = execution.status;
+    item.updatedAt = new Date(now).toISOString();
+    this.onChange();
+  };
+
+  Automations.prototype.snapshot = function () {
+    return this.items.map(function (item) {
+      var copy = {};
+      Object.keys(item).forEach(function (key) { copy[key] = item[key]; });
+      copy.pendingExecutionId = null; // no sobrevive a la recarga
+      return copy;
+    });
+  };
+
+  Automations.prototype.restore = function (items) {
+    var self = this;
+    this.items.forEach(function (item) { self._unschedule(item); });
+    this.items = [];
+    (items || []).forEach(function (raw) {
+      var valid;
+      try {
+        valid = validateAutomation(self.machine, raw);
+      } catch (e) { return; } // una guardada inválida no tumba el panel
+      var item = {
+        id: raw.id || uniqueId(),
+        name: valid.name,
+        action: valid.action,
+        params: raw.params || {},
+        intervalMinutes: valid.intervalMinutes,
+        enabled: !!raw.enabled,
+        createdAt: raw.createdAt || new Date(self._now()).toISOString(),
+        updatedAt: raw.updatedAt || new Date(self._now()).toISOString(),
+        nextRunAt: null,
+        lastRunAt: raw.lastRunAt || null,
+        lastFinishedAt: raw.lastFinishedAt || null,
+        lastExecutionId: raw.lastExecutionId || null,
+        lastStatus: raw.lastStatus || null,
+        lastResult: raw.lastResult === undefined ? null : raw.lastResult,
+        lastError: raw.lastError || null,
+        pendingExecutionId: null
+      };
+      self.items.push(item);
+      if (item.enabled) {
+        var savedNext = raw.nextRunAt ? Date.parse(raw.nextRunAt) : NaN;
+        // Si venció con el panel cerrado, corre una sola vez al abrir;
+        // si aún no vence, respeta su hora guardada.
+        var next = isNaN(savedNext) ? self._now() + item.intervalMinutes * 60000
+          : Math.max(savedNext, self._now());
+        self._schedule(item, next);
+      }
+    });
+    this.onChange();
+  };
+
+  Automations.prototype.dispose = function () {
+    var self = this;
+    this.items.forEach(function (item) { self._unschedule(item); });
+  };
+
+  var api = {
+    Machine: Machine,
+    Automations: Automations,
+    uniqueId: uniqueId,
+    MIN_INTERVAL_MINUTES: MIN_INTERVAL_MINUTES,
+    MAX_INTERVAL_MINUTES: MAX_INTERVAL_MINUTES
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {
