@@ -5,6 +5,7 @@ header { text-align: center; }
 h1 { color: #ffcc00; margin-bottom: 4px; }
 h2 { color: #00ffff; border-bottom: 1px solid #333; padding-bottom: 8px; margin-top: 40px; }
 h3 { color: #ffcc00; margin-top: 0; }
+section > h3 { margin-top: 28px; }
 a { color: #00ffff; }
 .subtitle { color: #bbb; margin-top: 0; }
 .spheres { margin-top: 10px; }
