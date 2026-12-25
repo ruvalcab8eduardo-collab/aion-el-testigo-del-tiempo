@@ -227,6 +227,25 @@
         }).join('')
       : '<p class="note">Ninguna acción sensible espera aprobación.</p>';
 
+    var modeLabel = { auto: 'auto: decide sola', ask: 'pedir aprobación', block: 'bloquear' };
+    el('permission-rules').innerHTML = limits.permissionRules.length
+      ? limits.permissionRules.map(function (r) {
+          return '<article class="automation"><h3>' + escapeHtml(r.action) +
+            ' <span class="badge ' + (r.mode === 'block' ? 'err' :
+              r.mode === 'ask' ? 'warn' : 'ok') + '">' +
+            escapeHtml(modeLabel[r.mode] || r.mode) + '</span>' +
+            (r.expired ? ' <span class="badge err">vencida</span>' : '') +
+            '</h3><p>' + (r.expiresAt
+              ? 'Vence: ' + escapeHtml(formatWhen(r.expiresAt))
+              : 'Sin vencimiento') +
+            (r.confirmSensitive ? ' · auto-aprobación sensible confirmada por humano' : '') +
+            '</p><div class="actions">' +
+            '<button type="button" class="small danger" data-rule-delete="' +
+            escapeHtml(r.id) + '">Eliminar regla</button></div></article>';
+        }).join('')
+      : '<p class="note">Todavía no hay reglas de permisos: ' +
+        'lo seguro corre y lo sensible pide aprobación, como hasta ahora.</p>';
+
     el('audit').innerHTML = machine.audit.length
       ? machine.audit.map(function (a) {
           return '<li>' + escapeHtml(a.at) + ' — [' + escapeHtml(a.type) +
@@ -271,6 +290,40 @@
     } catch (error) {
       machine.log('error', error.message);
     }
+    render(); save();
+  });
+
+  // --- Automatización de permisos ---
+  el('rule-action').innerHTML = '<option value="*">Todas las acciones (*)</option>' +
+    machine.availableActions().map(function (name) {
+      return '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) +
+        (machine.isSensitive(name) ? ' (sensible)' : '') + '</option>';
+    }).join('');
+
+  el('rule-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    el('rule-error').textContent = '';
+    var ttl = el('rule-ttl').value;
+    try {
+      machine.setPermissionRule({
+        action: el('rule-action').value,
+        mode: el('rule-mode').value,
+        ttlMinutes: ttl ? Number(ttl) : null,
+        confirmSensitive: el('rule-confirm-sensitive').checked
+      });
+      el('rule-confirm-sensitive').checked = false;
+    } catch (error) {
+      el('rule-error').textContent = error.message;
+      machine.log('error', error.message);
+    }
+    render(); save();
+  });
+
+  el('permission-rules').addEventListener('click', function (event) {
+    var target = event.target;
+    if (!target.getAttribute) return;
+    var ruleId = target.getAttribute('data-rule-delete');
+    if (ruleId) machine.removePermissionRule(ruleId);
     render(); save();
   });
 

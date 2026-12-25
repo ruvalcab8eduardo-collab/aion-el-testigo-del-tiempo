@@ -439,3 +439,124 @@ test('protocolo persiste: parada, auditoría y aprobación sobreviven a recarga'
   restored.clearHistory();
   assert.ok(restored.audit.length > 0); // la auditoría no se borra
 });
+
+/* --- Automatización de permisos --- */
+
+test('regla auto aprueba sola una acción segura y lo audita con la regla', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('contar', () => { runs += 1; return runs; });
+  const rule = machine.setPermissionRule({ action: 'contar', mode: 'auto' });
+  const execution = machine.enqueue('contar', {}, 'automatización');
+  await waitFor(machine, () => execution.status === 'success');
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) =>
+    a.type === 'permission-auto' && a.detail.includes(rule.id) &&
+    a.executionId === execution.id));
+});
+
+test('regla ask escala a humano y regla block bloquea, ambas auditadas', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('contar', () => { runs += 1; return runs; });
+  machine.setPermissionRule({ action: 'contar', mode: 'ask' });
+  const asked = machine.enqueue('contar', {}, 'prueba');
+  assert.equal(asked.status, 'awaiting-approval');
+  assert.ok(machine.audit.some((a) => a.type === 'permission-ask'));
+  machine.reject(asked.id);
+
+  machine.setPermissionRule({ action: 'contar', mode: 'block' });
+  const blocked = machine.enqueue('contar', {}, 'prueba');
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(runs, 0);
+  assert.ok(machine.audit.some((a) => a.type === 'permission-blocked'));
+});
+
+test('lo sensible nunca se auto-aprueba por defecto: sin confirmación la regla se rechaza', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; return 'ok'; }, { sensitive: true });
+  assert.throws(
+    () => machine.setPermissionRule({ action: 'publicar', mode: 'auto' }),
+    /confirmación humana explícita/);
+  assert.throws(
+    () => machine.setPermissionRule(
+      { action: 'publicar', mode: 'auto', confirmSensitive: true }),
+    /exige expiración/);
+  // Comodín auto tampoco auto-aprueba lo sensible: escala a humano.
+  machine.setPermissionRule({ action: '*', mode: 'auto' });
+  const execution = machine.enqueue('publicar', {}, 'prueba');
+  assert.equal(execution.status, 'awaiting-approval');
+  await tick();
+  assert.equal(runs, 0);
+});
+
+test('auto-aprobación sensible solo con confirmación explícita y vigencia', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; return 'ok'; }, { sensitive: true });
+  machine.setPermissionRule({
+    action: 'publicar', mode: 'auto', confirmSensitive: true, ttlMinutes: 60
+  });
+  const execution = machine.enqueue('publicar', {}, 'prueba');
+  await waitFor(machine, () => execution.status === 'success');
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'permission-auto'));
+});
+
+test('una regla vencida deja de aplicar y su vencimiento queda auditado', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('contar', () => { runs += 1; return runs; });
+  machine.setPermissionRule({
+    action: 'contar', mode: 'block',
+    expiresAt: new Date(Date.now() - 1000).toISOString()
+  });
+  const execution = machine.enqueue('contar', {}, 'prueba');
+  await waitFor(machine, () => execution.status === 'success');
+  assert.equal(runs, 1);
+  assert.ok(machine.audit.some((a) => a.type === 'rule-expired'));
+  assert.equal(machine.listPermissionRules().length, 0);
+});
+
+test('la parada total está por encima de la automatización de permisos', async () => {
+  const machine = new Machine();
+  let runs = 0;
+  machine.register('publicar', () => { runs += 1; return 'ok'; }, { sensitive: true });
+  machine.register('contar', () => { runs += 1; return runs; });
+  machine.setPermissionRule({
+    action: 'publicar', mode: 'auto', confirmSensitive: true, ttlMinutes: 60
+  });
+  machine.setPermissionRule({ action: 'contar', mode: 'auto' });
+  machine.emergencyStop('prueba');
+  const sensitive = machine.enqueue('publicar', {}, 'prueba');
+  const safe = machine.enqueue('contar', {}, 'prueba');
+  await tick();
+  assert.equal(runs, 0); // nada se auto-aprobó ni arrancó bajo parada
+  assert.equal(sensitive.status, 'awaiting-approval');
+  assert.equal(safe.status, 'queued');
+
+  machine.resumeAll(); // al reanudar, la regla vigente decide
+  await waitFor(machine, () =>
+    sensitive.status === 'success' && safe.status === 'success');
+  assert.equal(runs, 2);
+});
+
+test('las reglas de permisos persisten en snapshot y se restauran', async () => {
+  const machine = new Machine();
+  machine.register('contar', () => 1);
+  const rule = machine.setPermissionRule(
+    { action: 'contar', mode: 'ask', ttlMinutes: 120 });
+  const saved = JSON.parse(JSON.stringify(machine.snapshot()));
+
+  const restored = new Machine();
+  restored.register('contar', () => 1);
+  restored.restore(saved);
+  const rules = restored.listPermissionRules();
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0].id, rule.id);
+  assert.equal(rules[0].mode, 'ask');
+  assert.equal(rules[0].expired, false);
+  const execution = restored.enqueue('contar', {}, 'prueba');
+  assert.equal(execution.status, 'awaiting-approval');
+});
