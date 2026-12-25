@@ -30,6 +30,13 @@ El panel ya incluye, en la rama principal:
    las acciones sensibles esperan aprobación humana; la parada total cancela
    la cola y desprograma las automatizaciones hasta reanudar; cada decisión
    queda en un registro de auditoría persistente.
+4. **Automatización de permisos**: reglas configurables por acción (o comodín)
+   con modos auto / pedir aprobación / bloquear, para que Machine decida sola
+   lo seguro y escale a humano lo sensible. Una acción sensible nunca se
+   auto-aprueba por defecto: exige confirmación humana explícita en el panel
+   y una expiración de máximo 24 horas. Las reglas vencidas dejan de aplicar,
+   la parada total está por encima de cualquier regla y cada decisión
+   automática se audita con la regla que la causó.
 
 Las acciones de ejemplo son locales y seguras: no usan la red, no tocan
 archivos y no publican nada (la acción sensible de ejemplo es una simulación).

@@ -93,6 +93,35 @@
         <p class="note">Lo que ya esté corriendo termina; nada nuevo arranca
           mientras la parada esté activa.</p></div>
     </div>
+    <h3>Automatización de permisos</h3>
+    <p class="note">Reglas para que Machine decida sola lo seguro y escale
+      a humano lo sensible. Modos: <strong>auto</strong> (decide sola),
+      <strong>pedir aprobación</strong> o <strong>bloquear</strong>.
+      Una acción sensible nunca se auto-aprueba por defecto: exige tu
+      confirmación explícita abajo y una expiración de máximo 24 horas.
+      La parada total está por encima de cualquier regla, y cada decisión
+      automática queda en el registro de auditoría con su regla.</p>
+    <form id="rule-form" class="auto-form">
+      <label>Acción
+        <select id="rule-action"></select></label>
+      <label>Modo
+        <select id="rule-mode">
+          <option value="auto">Auto: decide sola</option>
+          <option value="ask">Pedir aprobación humana</option>
+          <option value="block">Bloquear</option>
+        </select></label>
+      <label>Vence en (minutos, opcional)
+        <input type="number" id="rule-ttl" min="1" max="10080" step="1"
+          placeholder="Sin vencimiento"></label>
+      <label class="auto-check"><input type="checkbox" id="rule-confirm-sensitive">
+        Confirmo auto-aprobar una acción sensible (con vencimiento)</label>
+      <div class="actions">
+        <button type="submit">Guardar regla</button>
+      </div>
+      <p class="note" id="rule-error" role="alert"></p>
+    </form>
+    <div id="permission-rules"><p class="note">Todavía no hay reglas de permisos:
+      lo seguro corre y lo sensible pide aprobación, como hasta ahora.</p></div>
     <h3>Aprobaciones pendientes</h3>
     <div id="approvals"><p class="note">Ninguna acción sensible espera aprobación.</p></div>
     <h3>Registro de auditoría</h3>
