@@ -14,3 +14,11 @@ Sitios existentes en la cuenta:
 - https://cosmic-sorbet-d0f9d4.netlify.app
 
 La app principal está en app/index.html
+
+## GitHub Pages (publicado)
+
+- Sitio: https://ruvalcab8eduardo-collab.github.io/aion-el-testigo-del-tiempo/
+- Panel: https://ruvalcab8eduardo-collab.github.io/aion-el-testigo-del-tiempo/panel-edward.html
+- Fuente: rama `gh-pages`, carpeta raíz, con los archivos de `app/`
+  copiados a la raíz. Para republicar tras cambios en `app/`, vuelve a
+  copiar esos archivos a la rama `gh-pages`.

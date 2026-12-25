@@ -11,6 +11,11 @@ Historia de Kael y la máquina del tiempo Aion.
 
 ## App web y Panel Edward
 
+**En línea:** https://ruvalcab8eduardo-collab.github.io/aion-el-testigo-del-tiempo/
+· Panel Edward: https://ruvalcab8eduardo-collab.github.io/aion-el-testigo-del-tiempo/panel-edward.html
+(GitHub Pages desde la rama `gh-pages`; al actualizar `app/` en `main`,
+hay que refrescar esa rama para republicar.)
+
 - `app/index.html`: página principal de Aion, con enlace directo al panel.
 - `app/panel-edward.html`: **Panel Edward**, centro de control local que corre
   en el navegador, sin servidor ni red. Desde la página principal se llega con
