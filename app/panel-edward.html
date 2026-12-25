@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel Edward — Aion: El Testigo del Tiempo</title>
+<link rel="stylesheet" href="panel-edward.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="spheres" aria-hidden="true">
+      <span class="sphere pasado"></span><span class="sphere presente"></span><span class="sphere futuro"></span>
+    </div>
+    <h1>Panel Edward</h1>
+    <p class="subtitle">Aion: El Testigo del Tiempo · Centro de control y Machine</p>
+    <p><a href="index.html">&larr; Volver a la app principal</a></p>
+  </header>
+
+  <section aria-labelledby="estado-titulo">
+    <h2 id="estado-titulo">Estado del sistema</h2>
+    <div class="cards">
+      <div class="card"><h3>Sistema</h3><p class="big" id="system-state">Operativo (local)</p>
+        <p class="note">Este panel corre en tu navegador, sin servidor.</p></div>
+      <div class="card"><h3>Machine</h3><p class="big" id="machine-state">idle</p>
+        <p class="note">Motor de ejecución de tareas locales.</p></div>
+      <div class="card"><h3>Procesos</h3>
+        <p>Activos: <strong id="stat-active">0</strong> ·
+           Completados: <strong id="stat-success">0</strong> ·
+           Con error: <strong id="stat-error">0</strong></p>
+        <p class="note">En cola: <span id="stat-queued">0</span></p></div>
+      <div class="card"><h3>Despliegue</h3><p class="big">No verificado</p>
+        <p class="note">Sitio estático (ver DEPLOY.md). El panel no consulta Netlify en vivo.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="modulos-titulo">
+    <h2 id="modulos-titulo">Módulos e integraciones</h2>
+    <div class="cards">
+      <div class="card"><h3>Módulos del proyecto</h3>
+        <ul class="plain">
+          <li>E-book <span class="badge ok">en el repo</span></li>
+          <li>Guion · 27 capítulos <span class="badge ok">en el repo</span></li>
+          <li>App web <span class="badge ok">activa</span></li>
+          <li>Promoción <span class="badge ok">en el repo</span></li>
+          <li>Panel Edward + Machine <span class="badge ok">activo</span></li>
+        </ul></div>
+      <div class="card"><h3>Integraciones</h3>
+        <ul class="plain">
+          <li>GitHub <span class="badge warn">sin conexión en vivo</span>
+            <br><a href="https://github.com/ruvalcab8eduardo-collab/aion-el-testigo-del-tiempo" target="_blank" rel="noopener">Abrir repositorio</a></li>
+          <li>Netlify <span class="badge warn">no verificado</span></li>
+          <li>Almacenamiento local <span class="badge ok" id="storage-state">activo</span></li>
+        </ul>
+        <p class="note">Nada aquí inventa datos en vivo: lo no conectado se marca como tal.</p></div>
+      <div class="card"><h3>Salud de servicios</h3>
+        <ul class="plain">
+          <li>Panel <span class="badge ok">ok</span></li>
+          <li>Machine <span class="badge ok" id="health-machine">ok</span></li>
+          <li>Servicios externos <span class="badge warn">sin revisar</span></li>
+        </ul></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="acciones-titulo">
+    <h2 id="acciones-titulo">Acciones disponibles</h2>
+    <p class="note">Tareas de ejemplo seguras: corren localmente, sin red y sin tocar archivos.</p>
+    <div class="actions">
+      <button type="button" data-action="revisar-estado">Revisar estado del proyecto</button>
+      <button type="button" data-action="contar-capitulos">Contar capítulos (27)</button>
+      <button type="button" data-action="generar-resumen">Generar resumen de ejecuciones</button>
+      <button type="button" class="danger" data-action="simular-error">Simular un error</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="auto-titulo">
+    <h2 id="auto-titulo">Automatizaciones y configuración</h2>
+    <label><input type="checkbox" id="config-persist" checked>
+      Guardar historial y logs en este navegador</label><br>
+    <label><input type="checkbox" id="config-auto">
+      Automatización de ejemplo: revisar el estado cada 60 segundos</label>
+    <p class="note" id="auto-state">Automatización apagada.</p>
+  </section>
+
+  <section aria-labelledby="historial-titulo">
+    <h2 id="historial-titulo">Historial de ejecuciones</h2>
+    <div class="actions">
+      <button type="button" id="export-history">Exportar historial (JSON)</button>
+      <button type="button" id="clear-history">Limpiar historial</button>
+    </div>
+    <div id="history"><p class="note">Todavía no hay ejecuciones. Prueba una acción de arriba.</p></div>
+  </section>
+
+  <section aria-labelledby="logs-titulo">
+    <h2 id="logs-titulo">Eventos y logs</h2>
+    <ol id="logs" class="logs"><li class="note">Sin eventos todavía.</li></ol>
+  </section>
+
+  <footer>
+    <p>Proyecto de Eduardo Ruvalcaba · Panel Edward + Machine (primera versión local)</p>
+  </footer>
+</div>
+<script src="machine.js"></script>
+<script src="panel-edward.js"></script>
+</body>
+</html>

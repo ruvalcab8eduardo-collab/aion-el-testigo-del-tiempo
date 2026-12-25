@@ -1,0 +1,39 @@
+/* Panel Edward — mismo estilo visual que app/index.html (oscuro, dorado/cian). */
+body { font-family: system-ui, sans-serif; background: #0a0a0a; color: #e0e0e0; margin: 0; padding: 20px; line-height: 1.6; }
+.container { max-width: 960px; margin: 0 auto; }
+header { text-align: center; }
+h1 { color: #ffcc00; margin-bottom: 4px; }
+h2 { color: #00ffff; border-bottom: 1px solid #333; padding-bottom: 8px; margin-top: 40px; }
+h3 { color: #ffcc00; margin-top: 0; }
+a { color: #00ffff; }
+.subtitle { color: #bbb; margin-top: 0; }
+.spheres { margin-top: 10px; }
+.sphere { display: inline-block; width: 44px; height: 44px; border-radius: 50%; margin: 6px; box-shadow: 0 0 14px #ffcc00; }
+.pasado { background: radial-gradient(circle, #ffaa00, #333); }
+.presente { background: radial-gradient(circle, #00ffff, #333); }
+.futuro { background: radial-gradient(circle, #aa00ff, #333); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.card { background: #111; border: 1px solid #333; border-radius: 12px; padding: 18px; }
+.card .big { font-size: 20px; font-weight: 700; margin: 6px 0; }
+.note { font-size: 14px; color: #888; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { padding: 5px 0; border-bottom: 1px solid #222; }
+ul.plain li:last-child { border-bottom: none; }
+.badge { font-size: 12px; border-radius: 999px; padding: 2px 9px; vertical-align: middle; white-space: nowrap; }
+.badge.ok { background: #123d1e; color: #7ee2a0; }
+.badge.warn { background: #3d3412; color: #ffdd66; }
+.badge.err { background: #3d1212; color: #ff9999; }
+.badge.run { background: #12303d; color: #7ed7e2; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+button { background: #ffcc00; color: #000; border: none; padding: 11px 18px; font-size: 15px; cursor: pointer; border-radius: 6px; }
+button:hover { background: #ffdd44; }
+button.danger { background: #2a2a2a; color: #ff9999; border: 1px solid #553333; }
+button.danger:hover { background: #3a1a1a; }
+.execution { background: #111; border: 1px solid #333; border-radius: 12px; padding: 14px 18px; margin: 12px 0; }
+.execution summary { cursor: pointer; }
+.execution pre { background: #000; border: 1px solid #222; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 13px; color: #ccc; }
+.logs { font-family: ui-monospace, monospace; font-size: 13px; padding-left: 22px; }
+.logs li { padding: 3px 0; border-bottom: 1px solid #1c1c1c; }
+.logs .error { color: #ff9999; }
+.logs .success { color: #7ee2a0; }
+footer { text-align: center; color: #666; font-size: 12px; margin-top: 50px; }
