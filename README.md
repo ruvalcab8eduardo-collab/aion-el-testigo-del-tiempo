@@ -37,6 +37,18 @@ El panel ya incluye, en la rama principal:
    y una expiración de máximo 24 horas. Las reglas vencidas dejan de aplicar,
    la parada total está por encima de cualquier regla y cada decisión
    automática se audita con la regla que la causó.
+5. **Universo de bloque**: interruptor Lineal ↔ Bloque; en Bloque, el
+   historial (pasado), lo que corre o espera (presente) y las
+   automatizaciones programadas (futuro) coexisten en un solo mapa
+   temporal, con estados vacíos honestos cuando aún no hay datos.
+6. **Lenguaje Premisa 9**: lenguaje propio de Aion, circular y no lineal,
+   con nueve premisas en anillo (observar, pasado, presente, futuro,
+   ejecutar, automatizar, permitir, limitar, evolucionar) para aplicar,
+   ejecutar y evolucionar el sistema desde el panel. Se ejecuta a través
+   de Machine respetando el protocolo de límites: lo sensible pide
+   aprobación humana, ampliar permisos y evolucionar solo crean propuestas
+   pendientes de aprobación, y la parada total manda sobre todo.
+   Gramática y ejemplos en `PREMISA9.md`.
 
 Las acciones de ejemplo son locales y seguras: no usan la red, no tocan
 archivos y no publican nada (la acción sensible de ejemplo es una simulación).
@@ -49,7 +61,7 @@ Abre `app/index.html` en tu navegador y entra al Panel Edward, o abre
 Pruebas de Machine (Node.js):
 
 ```sh
-node --test app/machine.test.js
+node --test app/machine.test.js app/premisa9.test.js
 ```
 
 ## Despliegue
