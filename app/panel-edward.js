@@ -22,7 +22,7 @@
         integracionesEnVivo: 'ninguna desde este panel'
       };
     });
-  });
+  }, { objective: 'Revisar el estado local del proyecto' });
 
   machine.register('contar-capitulos', function (params, ctx) {
     var total = params.total || 27;
@@ -30,18 +30,28 @@
     return delay(400).then(function () {
       return { capitulos: total, duracionPorCapituloMin: 15, totalMin: total * 15 };
     });
-  });
+  }, { objective: 'Contar los capítulos del guion' });
 
   machine.register('generar-resumen', function (params, ctx) {
     ctx.log('Resumiendo el historial de ejecuciones');
     return delay(250).then(function () { return machine.stats(); });
-  });
+  }, { objective: 'Resumir el historial de ejecuciones' });
 
   machine.register('simular-error', function () {
     return delay(300).then(function () {
       throw new Error('Error simulado desde el Panel Edward (sin efectos reales)');
     });
-  });
+  }, { objective: 'Simular un error sin efectos reales' });
+
+  // Acción sensible de ejemplo: publicar sería salir al mundo, así que
+  // el protocolo exige aprobación humana. Sigue siendo una simulación
+  // local: no publica nada ni usa la red.
+  machine.register('publicar-lanzamiento', function (params, ctx) {
+    ctx.log('Publicación simulada aprobada por una persona (sin red)');
+    return delay(300).then(function () {
+      return { publicado: false, nota: 'Simulación local: nada se publicó' };
+    });
+  }, { sensitive: true, objective: 'Publicar el lanzamiento de Aion (simulado)' });
 
   // --- Automatizaciones programables sobre Machine ---
   automations = new window.AionMachine.Automations(machine, {
@@ -77,13 +87,19 @@
         enabled: false
       });
     }
+    // Si la parada total quedó activa, las automatizaciones no se
+    // reprograman al abrir: esperan a que una persona reanude.
+    if (machine.paused) automations.pauseAll();
   }
 
   // --- Render ---
   function el(id) { return document.getElementById(id); }
 
   function badge(status) {
-    var cls = status === 'success' ? 'ok' : status === 'error' ? 'err' : 'run';
+    var cls = status === 'success' ? 'ok'
+      : status === 'awaiting-approval' ? 'warn'
+      : ['error', 'blocked', 'rejected', 'cancelled'].indexOf(status) !== -1 ? 'err'
+      : 'run';
     return '<span class="badge ' + cls + '">' + status + '</span>';
   }
 
@@ -100,7 +116,8 @@
     el('stat-queued').textContent = stats.queued;
     el('stat-success').textContent = stats.success;
     el('stat-error').textContent = stats.error;
-    el('health-machine').textContent = machine.state === 'running' ? 'ejecutando' : 'ok';
+    el('health-machine').textContent = machine.paused ? 'parada total'
+      : machine.state === 'running' ? 'ejecutando' : 'ok';
 
     var history = el('history');
     if (!machine.executions.length) {
@@ -116,6 +133,7 @@
     }
 
     renderAutomations();
+    renderLimits();
 
     var logs = el('logs');
     logs.innerHTML = machine.logs.length
@@ -175,6 +193,48 @@
     }).join('');
   }
 
+  function renderLimits() {
+    var limits = machine.limits();
+    el('limits-state').textContent = limits.paused
+      ? 'PARADA TOTAL activa' : 'operando';
+    el('limits-pending').textContent = limits.pendingApprovals;
+    el('emergency-stop').hidden = limits.paused;
+    el('resume-all').hidden = !limits.paused;
+    el('limits-objectives').innerHTML = limits.objectives.map(function (o) {
+      var tags = (o.allowed
+        ? '<span class="badge ok">permitido</span>'
+        : '<span class="badge err">bloqueado</span>') +
+        (o.sensitive ? ' <span class="badge warn">sensible: requiere aprobación</span>' : '');
+      return '<li><strong>' + escapeHtml(o.action) + '</strong> ' + tags +
+        (o.objective ? '<br><span class="note">' + escapeHtml(o.objective) +
+          '</span>' : '') + '</li>';
+    }).join('');
+
+    var pending = machine.executions.filter(function (e) {
+      return e.status === 'awaiting-approval';
+    });
+    el('approvals').innerHTML = pending.length
+      ? pending.map(function (e) {
+          return '<article class="automation"><h3>' + escapeHtml(e.action) +
+            ' <span class="badge warn">esperando aprobación</span></h3>' +
+            '<p>Origen: ' + escapeHtml(e.origin) + ' · solicitada: ' +
+            escapeHtml(formatWhen(e.createdAt)) + '</p>' +
+            '<div class="actions">' +
+            '<button type="button" class="small" data-approve="' +
+            escapeHtml(e.id) + '">Aprobar</button>' +
+            '<button type="button" class="small danger" data-reject="' +
+            escapeHtml(e.id) + '">Rechazar</button></div></article>';
+        }).join('')
+      : '<p class="note">Ninguna acción sensible espera aprobación.</p>';
+
+    el('audit').innerHTML = machine.audit.length
+      ? machine.audit.map(function (a) {
+          return '<li>' + escapeHtml(a.at) + ' — [' + escapeHtml(a.type) +
+            '] ' + escapeHtml(a.detail) + '</li>';
+        }).join('')
+      : '<li class="note">Sin registros todavía.</li>';
+  }
+
   machine.on(function () { render(); save(); });
 
   // --- Acciones y configuración ---
@@ -184,6 +244,34 @@
       var params = action === 'contar-capitulos' ? { total: 27 } : {};
       machine.enqueue(action, params, 'panel');
     });
+  });
+
+  el('emergency-stop').addEventListener('click', function () {
+    if (!window.confirm('¿Activar la parada total? Se cancela la cola y ' +
+        'se desprograman las automatizaciones hasta que reanudes.')) return;
+    machine.emergencyStop('activada desde el Panel Edward');
+    automations.pauseAll();
+    render(); save();
+  });
+
+  el('resume-all').addEventListener('click', function () {
+    machine.resumeAll();
+    automations.resumeAll();
+    render(); save();
+  });
+
+  el('approvals').addEventListener('click', function (event) {
+    var target = event.target;
+    if (!target.getAttribute) return;
+    var approveId = target.getAttribute('data-approve');
+    var rejectId = target.getAttribute('data-reject');
+    try {
+      if (approveId) machine.approve(approveId);
+      else if (rejectId) machine.reject(rejectId);
+    } catch (error) {
+      machine.log('error', error.message);
+    }
+    render(); save();
   });
 
   el('config-persist').addEventListener('change', function (event) {

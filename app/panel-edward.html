@@ -69,8 +69,34 @@
       <button type="button" data-action="revisar-estado">Revisar estado del proyecto</button>
       <button type="button" data-action="contar-capitulos">Contar capítulos (27)</button>
       <button type="button" data-action="generar-resumen">Generar resumen de ejecuciones</button>
+      <button type="button" data-action="publicar-lanzamiento">Publicar lanzamiento (sensible, simulado)</button>
       <button type="button" class="danger" data-action="simular-error">Simular un error</button>
     </div>
+  </section>
+
+  <section aria-labelledby="limites-titulo">
+    <h2 id="limites-titulo">Protocolo de límites</h2>
+    <p class="note">Machine solo persigue los objetivos registrados abajo.
+      Las acciones sensibles no corren solas: esperan tu aprobación.
+      La parada total cancela la cola y desprograma las automatizaciones
+      hasta que tú reanudes. Cada decisión queda en el registro de auditoría.</p>
+    <div class="cards">
+      <div class="card"><h3>Objetivos permitidos</h3>
+        <ul class="plain" id="limits-objectives"></ul></div>
+      <div class="card"><h3>Control humano</h3>
+        <p>Estado: <strong id="limits-state">operando</strong></p>
+        <p>Aprobaciones pendientes: <strong id="limits-pending">0</strong></p>
+        <div class="actions">
+          <button type="button" class="danger" id="emergency-stop">Parada total</button>
+          <button type="button" id="resume-all" hidden>Reanudar Machine</button>
+        </div>
+        <p class="note">Lo que ya esté corriendo termina; nada nuevo arranca
+          mientras la parada esté activa.</p></div>
+    </div>
+    <h3>Aprobaciones pendientes</h3>
+    <div id="approvals"><p class="note">Ninguna acción sensible espera aprobación.</p></div>
+    <h3>Registro de auditoría</h3>
+    <ol id="audit" class="logs"><li class="note">Sin registros todavía.</li></ol>
   </section>
 
   <section aria-labelledby="auto-titulo">
@@ -87,6 +113,7 @@
           <option value="revisar-estado">Revisar estado del proyecto</option>
           <option value="contar-capitulos">Contar capítulos (27)</option>
           <option value="generar-resumen">Generar resumen de ejecuciones</option>
+          <option value="publicar-lanzamiento">Publicar lanzamiento (sensible, simulado)</option>
           <option value="simular-error">Simular un error</option>
         </select></label>
       <label>Cada (minutos)
