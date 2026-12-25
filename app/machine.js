@@ -41,7 +41,17 @@
     this.paused = false; // parada total activa
     this.allowedActions = null; // null = todas las registradas; lista = solo esas
     this.audit = []; // registro de auditoría, el más reciente primero
+    /*
+     * Automatización de permisos: reglas configurables por acción (o '*')
+     * con modo auto | ask | block. Lo seguro puede decidirse solo; lo
+     * sensible nunca se auto-aprueba por defecto (ver setPermissionRule).
+     */
+    this.permissionRules = [];
     if (options.allowedActions) this.allowedActions = options.allowedActions.slice();
+    if (options.permissionRules) {
+      var self = this;
+      options.permissionRules.forEach(function (rule) { self.setPermissionRule(rule); });
+    }
   }
 
   Machine.prototype.on = function (listener) {
@@ -120,6 +130,164 @@
     return this.limits();
   };
 
+  /*
+   * Automatización de permisos.
+   * Modos por acción (o '*' para todas): 'auto' decide sola, 'ask' escala
+   * a una persona, 'block' bloquea. Reglas de seguridad:
+   * - Una acción sensible NUNCA se auto-aprueba por defecto: crear una
+   *   regla 'auto' para ella exige confirmSensitive explícito y expiración
+   *   (máx. 24 h); sin eso, la regla se rechaza.
+   * - Una regla 'auto' comodín solo auto-aprueba acciones no sensibles;
+   *   lo sensible escala a aprobación humana.
+   * - Las reglas vencidas dejan de aplicar y su vencimiento queda auditado.
+   * - La parada total está por encima: con ella activa ninguna decisión
+   *   automática ejecuta nada.
+   * Cada decisión automática se audita con la regla que la causó.
+   */
+  var PERMISSION_MODES = ['auto', 'ask', 'block'];
+  var MAX_SENSITIVE_AUTO_MS = 24 * 60 * 60 * 1000;
+
+  Machine.prototype.setPermissionRule = function (data) {
+    data = data || {};
+    var action = String(data.action || '');
+    var mode = String(data.mode || '');
+    if (action !== '*' && !this.actions[action]) {
+      throw new Error('Acción no registrada: ' + action);
+    }
+    if (PERMISSION_MODES.indexOf(mode) === -1) {
+      throw new Error('Modo de permiso no válido: ' + mode + ' (auto, ask o block)');
+    }
+    var expiresAt = null;
+    if (data.expiresAt) {
+      var parsed = new Date(data.expiresAt).getTime();
+      if (!isFinite(parsed)) throw new Error('Fecha de expiración no válida.');
+      expiresAt = new Date(parsed).toISOString();
+    } else if (data.ttlMinutes) {
+      var ttl = Number(data.ttlMinutes);
+      if (!isFinite(ttl) || ttl <= 0) throw new Error('ttlMinutes debe ser positivo.');
+      expiresAt = new Date(Date.now() + ttl * 60000).toISOString();
+    }
+    var sensitiveAuto = mode === 'auto' && action !== '*' && this.isSensitive(action);
+    if (sensitiveAuto && data.confirmSensitive !== true) {
+      this._audit('permission-blocked',
+        'Regla auto-aprobar rechazada para acción sensible sin confirmación ' +
+        'humana explícita: ' + action);
+      throw new Error('Una acción sensible no se auto-aprueba por defecto: ' +
+        'la regla exige confirmación humana explícita (confirmSensitive).');
+    }
+    if (sensitiveAuto) {
+      if (!expiresAt) {
+        throw new Error('Auto-aprobar una acción sensible exige expiración de la regla.');
+      }
+      if (new Date(expiresAt).getTime() - Date.now() > MAX_SENSITIVE_AUTO_MS) {
+        throw new Error('Auto-aprobar una acción sensible dura como máximo 24 horas.');
+      }
+    }
+    // Una regla por acción: crear otra para la misma la reemplaza.
+    this.permissionRules = this.permissionRules.filter(function (r) {
+      return r.action !== action;
+    });
+    var rule = {
+      id: uniqueId(),
+      action: action,
+      mode: mode,
+      expiresAt: expiresAt,
+      confirmSensitive: sensitiveAuto,
+      createdAt: nowIso()
+    };
+    this.permissionRules.push(rule);
+    this._audit('rule-created', 'Regla de permisos ' + rule.id + ': ' + action +
+      ' → ' + mode + (expiresAt ? ' (vence ' + expiresAt + ')' : ' (sin vencimiento)'));
+    this.log('info', 'Regla de permisos creada: ' + action + ' → ' + mode);
+    this._emit('limits', this.limits());
+    return rule;
+  };
+
+  Machine.prototype.removePermissionRule = function (ruleId) {
+    var before = this.permissionRules.length;
+    this.permissionRules = this.permissionRules.filter(function (r) {
+      return r.id !== ruleId;
+    });
+    if (this.permissionRules.length === before) return false;
+    this._audit('rule-removed', 'Regla de permisos eliminada: ' + ruleId);
+    this._emit('limits', this.limits());
+    return true;
+  };
+
+  Machine.prototype.listPermissionRules = function () {
+    var now = Date.now();
+    return this.permissionRules.map(function (r) {
+      return {
+        id: r.id, action: r.action, mode: r.mode,
+        expiresAt: r.expiresAt, confirmSensitive: !!r.confirmSensitive,
+        createdAt: r.createdAt,
+        expired: !!(r.expiresAt && new Date(r.expiresAt).getTime() <= now)
+      };
+    });
+  };
+
+  // Regla vigente para una acción: la específica gana sobre el comodín.
+  // Las vencidas se retiran y su vencimiento queda auditado una sola vez.
+  Machine.prototype._permissionRuleFor = function (action) {
+    var now = Date.now();
+    var self = this;
+    var expired = this.permissionRules.filter(function (r) {
+      return r.expiresAt && new Date(r.expiresAt).getTime() <= now;
+    });
+    if (expired.length) {
+      this.permissionRules = this.permissionRules.filter(function (r) {
+        return expired.indexOf(r) === -1;
+      });
+      expired.forEach(function (r) {
+        self._audit('rule-expired', 'Regla de permisos vencida ' + r.id + ': ' +
+          r.action + ' → ' + r.mode + ' (venció ' + r.expiresAt + ')');
+      });
+    }
+    var specific = null;
+    var wildcard = null;
+    this.permissionRules.forEach(function (r) {
+      if (r.action === action) specific = r;
+      else if (r.action === '*') wildcard = r;
+    });
+    return specific || wildcard;
+  };
+
+  /*
+   * Decide el permiso de una ejecución según las reglas.
+   * Devuelve 'auto' | 'ask' | 'block' y audita la decisión automática.
+   */
+  Machine.prototype._decidePermission = function (execution) {
+    var rule = this._permissionRuleFor(execution.action);
+    var sensitive = this.isSensitive(execution.action);
+    if (!rule) return sensitive ? 'ask' : 'auto';
+    if (rule.mode === 'block') {
+      this._audit('permission-blocked', 'Bloqueada por regla ' + rule.id +
+        ' (' + rule.action + ' → block): ' + execution.action, execution.id);
+      return 'block';
+    }
+    if (rule.mode === 'ask') {
+      this._audit('permission-ask', 'Escalada a humano por regla ' + rule.id +
+        ' (' + rule.action + ' → ask): ' + execution.action, execution.id);
+      return 'ask';
+    }
+    // mode === 'auto'
+    if (sensitive && !(rule.action === execution.action && rule.confirmSensitive)) {
+      // Comodín o regla sin confirmación: lo sensible nunca corre solo.
+      this._audit('permission-ask', 'Acción sensible no auto-aprobada por ' +
+        'regla ' + rule.id + ' (' + rule.action + ' → auto): escala a humano: ' +
+        execution.action, execution.id);
+      return 'ask';
+    }
+    if (this.paused) {
+      this._audit('permission-ask', 'Parada total activa: la regla ' + rule.id +
+        ' no auto-aprueba nada hasta reanudar: ' + execution.action, execution.id);
+      return sensitive ? 'ask' : 'auto';
+    }
+    this._audit('permission-auto', 'Auto-aprobada por regla ' + rule.id +
+      ' (' + rule.action + ' → auto): ' + execution.action, execution.id);
+    return 'auto';
+  };
+
   Machine.prototype.limits = function () {
     var self = this;
     return {
@@ -135,7 +303,8 @@
       }),
       pendingApprovals: this.executions.filter(function (e) {
         return e.status === 'awaiting-approval';
-      }).length
+      }).length,
+      permissionRules: this.listPermissionRules()
     };
   };
 
@@ -169,6 +338,20 @@
     this.paused = false;
     this._audit('resume', 'Machine reanudada por decisión humana');
     this.log('info', 'Machine reanudada');
+    // Al reanudar, las aprobaciones pendientes se reevalúan contra las
+    // reglas vigentes: solo una regla auto confirmada y no vencida puede
+    // aprobarlas sin humano; el resto sigue esperando.
+    var self = this;
+    this.executions.slice().forEach(function (execution) {
+      if (execution.status !== 'awaiting-approval') return;
+      if (self._decidePermission(execution) === 'auto') {
+        execution.status = 'queued';
+        self._record(execution, 'approved',
+          'Auto-aprobada al reanudar según regla de permisos vigente');
+        self.queue.push(execution);
+        self._emit('execution', execution);
+      }
+    });
     this._emit('limits', this.limits());
     this._process();
   };
@@ -253,11 +436,25 @@
       return execution;
     }
 
-    // Límite 2: lo sensible espera aprobación humana antes de encolarse.
-    if (this.isSensitive(execution.action)) {
+    // Límite 2: automatización de permisos. La regla vigente decide:
+    // auto (solo lo seguro, o lo sensible con confirmación y vigencia),
+    // ask (escala a humano) o block. Sin regla: lo sensible pide humano
+    // y lo demás corre, como antes.
+    var decision = this._decidePermission(execution);
+    if (decision === 'block') {
+      execution.status = 'blocked';
+      execution.finishedAt = nowIso();
+      execution.error = 'Bloqueada por regla de permisos: ' + execution.action;
+      this._record(execution, 'blocked', execution.error);
+      this.log('error', 'Bloqueada por regla: ' + execution.action, execution.id);
+      this._emit('execution', execution);
+      this._emit('limits', this.limits());
+      return execution;
+    }
+    if (decision === 'ask') {
       execution.status = 'awaiting-approval';
       this._record(execution, 'awaiting-approval',
-        'Acción sensible: esperando aprobación humana');
+        'Esperando aprobación humana según protocolo de límites');
       this._audit('approval-requested', 'Aprobación solicitada: ' +
         execution.action + ' (origen: ' + execution.origin + ')', execution.id);
       this.log('info', 'Esperando aprobación: ' + execution.action, execution.id);
@@ -379,6 +576,7 @@
       logs: this.logs,
       paused: this.paused,
       allowedActions: this.allowedActions,
+      permissionRules: this.permissionRules,
       audit: this.audit
     };
   };
@@ -401,6 +599,11 @@
     // Una aprobación pendiente sigue pendiente: no corre sola al abrir.
     this.paused = !!snapshot.paused;
     this.allowedActions = snapshot.allowedActions || null;
+    // Las reglas restauradas se revalidan al usarse: vencidas no aplican
+    // y lo sensible sin confirmación nunca se auto-aprueba.
+    this.permissionRules = (snapshot.permissionRules || []).filter(function (r) {
+      return r && PERMISSION_MODES.indexOf(r.mode) !== -1 && r.action;
+    });
     this.audit = (snapshot.audit || []).slice(0, this.maxHistory * 4);
     if (this.paused) this._setState('paused');
     this._emit('restored', null);
