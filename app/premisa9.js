@@ -185,6 +185,34 @@
     this.proposals = []; // { id, kind, detail, rule?, status, createdAt }
     this.bucles = []; // bucles temporales acotados (capa circular)
     this.marco = 'presente';
+    // Bucle vivo: cada ejecución terminada de su automatización cuenta
+    // como una vuelta; al completar las vueltas, el bucle se cierra y
+    // su automatización se pausa sola. Nunca gira para siempre.
+    var self = this;
+    if (machine.on) {
+      machine.on(function (event) {
+        if (event.type !== 'execution' || !event.payload) return;
+        var execution = event.payload;
+        var terminal = ['success', 'error', 'blocked', 'rejected', 'cancelled'];
+        if (terminal.indexOf(execution.status) === -1) return;
+        var automationId = execution.params && execution.params.automationId;
+        if (!automationId) return;
+        self.bucles.forEach(function (bucle) {
+          if (bucle.estado !== 'activo' ||
+              bucle.automationId !== automationId) return;
+          tiempo().registrarVuelta(bucle);
+          self._audit('premisa9-bucle-vuelta',
+            'Bucle ' + bucle.accion + ': vuelta ' + bucle.vueltasHechas +
+            '/' + bucle.veces + ' (' + execution.status + ').');
+          if (bucle.estado === 'completado' && self.automations) {
+            try { self.automations.pause(automationId); } catch (e) { /* ya no existe */ }
+            self._audit('premisa9-bucle-completado',
+              'Bucle completado y cerrado: ' + bucle.accion + ' (' +
+              bucle.veces + ' vueltas). Su automatización quedó pausada.');
+          }
+        });
+      });
+    }
   }
 
   Premisa9.prototype._audit = function (type, detail) {
@@ -236,6 +264,23 @@
     this._audit('premisa9-rejected',
       'Propuesta rechazada por una persona: ' + proposal.detail);
     return proposal;
+  };
+
+  // Cancelar un bucle también pausa su automatización.
+  Premisa9.prototype.cancelarBucle = function (id) {
+    var bucle = null;
+    this.bucles.forEach(function (b) { if (b.id === id) bucle = b; });
+    if (!bucle || bucle.estado !== 'activo') {
+      throw new Error('No hay un bucle activo con ese id.');
+    }
+    tiempo().cancelarBucle(bucle);
+    if (bucle.automationId && this.automations) {
+      try { this.automations.pause(bucle.automationId); } catch (e) { /* ya no existe */ }
+    }
+    this._audit('premisa9-bucle-cancelado',
+      'Bucle cancelado por una persona: ' + bucle.accion + ' en la vuelta ' +
+      bucle.vueltasHechas + '/' + bucle.veces + '.');
+    return bucle;
   };
 
   Premisa9.prototype._byId = function (id) {
@@ -328,6 +373,7 @@
             var bucle = tiempo().crearBucle({
               accion: a[0], cadaMin: Number(a[2]), veces: Number(a[4])
             });
+            bucle.automationId = item.id;
             this.bucles.unshift(bucle);
             step.bucleId = bucle.id;
             step.result += ' Bucle temporal acotado: ' + bucle.veces +

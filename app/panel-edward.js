@@ -610,11 +610,24 @@
             b.vueltasHechas + '/' + b.veces +
             (b.proximaVueltaEn ? ' · próxima: ' +
               escapeHtml(formatWhen(b.proximaVueltaEn)) : '') +
-            '</p></article>';
+            '</p>' + (b.estado === 'activo'
+              ? '<div class="actions"><button type="button" ' +
+                'class="small danger" data-bucle-cancel="' +
+                escapeHtml(b.id) + '">Cancelar bucle</button></div>' : '') +
+            '</article>';
         }).join('')
       : '<p class="note">Sin bucles todavía. Crea uno desde Premisa 9: ' +
         '<code>AUTOMATIZAR contar-capitulos CADA 60 VECES 3</code>.</p>';
   }
+  el('capas-bucles').addEventListener('click', function (event) {
+    var id = event.target.getAttribute &&
+      event.target.getAttribute('data-bucle-cancel');
+    if (!id) return;
+    try { premisa9.cancelarBucle(id); } catch (error) {
+      machine.log('error', error.message);
+    }
+    render(); save();
+  });
   el('capas-duracion').addEventListener('input', renderCapas);
   el('capas-periodo').addEventListener('input', renderCapas);
 
