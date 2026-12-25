@@ -21,10 +21,11 @@
  *                 propuesta queda pendiente de aprobación humana
  *
  * Gramática (una sentencia por línea, # comenta):
- *   OBSERVAR [estado|pasado|presente|futuro]
+ *   OBSERVAR [estado|pasado|presente|futuro|lineal|circular|cruzado|bucles]
  *   PASADO | PRESENTE | FUTURO        (fija el marco temporal)
- *   EJECUTAR <accion>
- *   AUTOMATIZAR <accion> CADA <minutos>
+ *   EJECUTAR <accion> [DURANTE <minutos>]   (capa lineal: duración)
+ *   AUTOMATIZAR <accion> CADA <minutos> [VECES <vueltas>]
+ *        (capa circular; con VECES es un bucle temporal acotado)
  *   PERMITIR <accion> AUTO|PEDIR|BLOQUEAR [DURANTE <minutos>]
  *   LIMITAR <accion> | LIMITAR TODO
  *   EVOLUCIONAR <texto libre>
@@ -64,6 +65,14 @@
       titulo: 'Ejecutar y automatizar',
       programa: 'OBSERVAR estado\nEJECUTAR revisar-estado\n' +
         'AUTOMATIZAR contar-capitulos CADA 60'
+    },
+    {
+      titulo: 'Capas y bucles del tiempo',
+      programa: '# Lineal, circular y cruzado coexisten\n' +
+        'OBSERVAR lineal\nOBSERVAR circular\nOBSERVAR cruzado\n' +
+        'EJECUTAR revisar-estado DURANTE 30\n' +
+        'AUTOMATIZAR contar-capitulos CADA 60 VECES 3\n' +
+        'OBSERVAR bucles'
     },
     {
       titulo: 'Límites y evolución',
@@ -112,8 +121,9 @@
     var a = stmt.args;
     switch (stmt.premisa) {
       case 'OBSERVAR':
-        if (a.length > 1) return 'OBSERVAR acepta como máximo un marco: estado, pasado, presente o futuro.';
-        if (a.length === 1 && ['ESTADO', 'PASADO', 'PRESENTE', 'FUTURO']
+        if (a.length > 1) return 'OBSERVAR acepta como máximo un marco: estado, pasado, presente, futuro, lineal, circular, cruzado o bucles.';
+        if (a.length === 1 && ['ESTADO', 'PASADO', 'PRESENTE', 'FUTURO',
+            'LINEAL', 'CIRCULAR', 'CRUZADO', 'BUCLES']
             .indexOf(normalize(a[0])) === -1) {
           return 'Marco no válido para OBSERVAR: ' + a[0];
         }
@@ -121,13 +131,21 @@
       case 'PASADO': case 'PRESENTE': case 'FUTURO':
         return a.length ? stmt.premisa + ' no lleva argumentos.' : null;
       case 'EJECUTAR':
-        return a.length === 1 ? null : 'EJECUTAR necesita una acción: EJECUTAR <accion>.';
+        if (a.length === 1) return null;
+        if (a.length === 3 && normalize(a[1]) === 'DURANTE' &&
+            /^\d+$/.test(a[2]) && Number(a[2]) >= 1) return null;
+        return 'Sintaxis: EJECUTAR <accion> [DURANTE <minutos>] (capa lineal).';
       case 'AUTOMATIZAR':
-        if (a.length !== 3 || normalize(a[1]) !== 'CADA') {
-          return 'Sintaxis: AUTOMATIZAR <accion> CADA <minutos>.';
+        if ((a.length !== 3 && a.length !== 5) || normalize(a[1]) !== 'CADA') {
+          return 'Sintaxis: AUTOMATIZAR <accion> CADA <minutos> [VECES <vueltas>].';
         }
         if (!/^\d+$/.test(a[2]) || Number(a[2]) < 1) {
           return 'Los minutos de AUTOMATIZAR deben ser un entero positivo.';
+        }
+        if (a.length === 5 && (normalize(a[3]) !== 'VECES' ||
+            !/^\d+$/.test(a[4]) || Number(a[4]) < 1 || Number(a[4]) > 100)) {
+          return 'VECES necesita vueltas enteras entre 1 y 100: ' +
+            'ningún bucle de Aion es infinito.';
         }
         return null;
       case 'PERMITIR':
@@ -165,6 +183,7 @@
     this.machine = machine;
     this.automations = automations || null;
     this.proposals = []; // { id, kind, detail, rule?, status, createdAt }
+    this.bucles = []; // bucles temporales acotados (capa circular)
     this.marco = 'presente';
   }
 
@@ -227,7 +246,7 @@
   };
 
   Premisa9.prototype.snapshot = function () {
-    return { proposals: this.proposals, marco: this.marco };
+    return { proposals: this.proposals, marco: this.marco, bucles: this.bucles };
   };
 
   Premisa9.prototype.restore = function (snapshot) {
@@ -236,6 +255,9 @@
       return p && p.id && p.status;
     });
     if (snapshot.marco) this.marco = snapshot.marco;
+    this.bucles = (snapshot.bucles || []).filter(function (b) {
+      return b && b.id && b.estado;
+    });
   };
 
   /*
@@ -277,10 +299,13 @@
             : this.marco);
           break;
         case 'EJECUTAR': {
+          var duracionMin = a.length === 3 ? Number(a[2]) : null;
           var execution = this.machine.enqueue(a[0],
-            { premisa9: stmt.raw }, 'premisa-9');
+            { premisa9: stmt.raw, duracionMin: duracionMin }, 'premisa-9');
           step.executionId = execution.id;
+          if (duracionMin) step.duracionMin = duracionMin;
           step.result = 'Machine: ' + a[0] + ' → ' + execution.status +
+            (duracionMin ? ' (capa lineal: duración ' + duracionMin + ' min)' : '') +
             (execution.error ? ' (' + execution.error + ')' : '');
           break;
         }
@@ -299,6 +324,17 @@
           });
           step.result = 'Automatización creada: ' + a[0] + ' cada ' +
             a[2] + ' min (próxima: ' + (item.nextRunAt || '—') + ')';
+          if (a.length === 5) {
+            var bucle = tiempo().crearBucle({
+              accion: a[0], cadaMin: Number(a[2]), veces: Number(a[4])
+            });
+            this.bucles.unshift(bucle);
+            step.bucleId = bucle.id;
+            step.result += ' Bucle temporal acotado: ' + bucle.veces +
+              ' vueltas, se cierra solo (nunca infinito).';
+            this._audit('premisa9-bucle', 'Bucle creado: ' + a[0] +
+              ' cada ' + a[2] + ' min, ' + bucle.veces + ' vueltas.');
+          }
           break;
         }
         case 'PERMITIR': {
@@ -353,6 +389,35 @@
 
   Premisa9.prototype._observe = function (marco) {
     var m = this.machine;
+    if (marco === 'lineal' || marco === 'circular' || marco === 'cruzado') {
+      var capas = tiempo().capas(60, 15);
+      if (marco === 'lineal') {
+        return 'Capa lineal (60 min): transcurridos ' +
+          Math.round(capas.lineal.transcurridoMs / 60000) + ' min, quedan ' +
+          Math.round(capas.lineal.restanteMs / 60000) + ' min (' +
+          Math.round(capas.lineal.progreso * 100) + '%).';
+      }
+      if (marco === 'circular') {
+        return 'Capa circular (periodo 15 min): ciclo ' +
+          capas.circular.ciclo + ', fase ' +
+          Math.round(capas.circular.faseGrados) + '°.';
+      }
+      return 'Capa cruzada (circular × lineal = hélice): vuelta ' +
+        capas.cruzado.punto.vuelta + ', fase ' +
+        Math.round(capas.cruzado.punto.anguloGrados) + '°, altura lineal ' +
+        Math.round(capas.cruzado.punto.altura * 100) +
+        '%. Regresas a la fase, no al pasado.';
+    }
+    if (marco === 'bucles') {
+      var activos = this.bucles.filter(function (b) {
+        return b.estado === 'activo';
+      });
+      return 'Bucles temporales: ' + activos.length + ' activos' +
+        (activos.length ? '; el más reciente: ' + activos[0].accion +
+          ' cada ' + activos[0].cadaMin + ' min, vuelta ' +
+          activos[0].vueltasHechas + '/' + activos[0].veces
+          : ' (ninguno: crea uno con AUTOMATIZAR <accion> CADA <min> VECES <n>)');
+    }
     if (marco === 'pasado') {
       var done = m.executions.filter(function (e) {
         return ['success', 'error', 'blocked', 'rejected', 'cancelled']
@@ -416,6 +481,13 @@
     parts.push('<text x="' + cx + '" y="' + (cy + 4) +
       '" text-anchor="middle" font-size="13" fill="#ffcc00">Premisa 9</text></svg>');
     return parts.join('');
+  }
+
+  function tiempo() {
+    if (typeof module !== 'undefined' && module.exports) {
+      return require('./tiempo.js');
+    }
+    return global.AionTiempo;
   }
 
   var api = {

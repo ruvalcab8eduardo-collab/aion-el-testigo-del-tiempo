@@ -144,6 +144,7 @@
     renderLimits();
     renderBlock();
     renderPremisa9();
+    renderCapas();
 
     var logs = el('logs');
     logs.innerHTML = machine.logs.length
@@ -548,6 +549,7 @@
     el('premisa9-program').value =
       window.AionPremisa9.EJEMPLOS[Number(idx)].programa;
     renderPremisa9();
+    renderCapas();
   });
 
   el('premisa9-run').addEventListener('click', function () {
@@ -579,6 +581,42 @@
     }
     render(); save();
   });
+
+
+  // --- Capas del tiempo: lineal, circular, cruzado y bucles ---
+  function renderCapas() {
+    var box = el('capas-svg');
+    if (!box || !window.AionTiempo) return;
+    var duracion = Math.max(1, Number(el('capas-duracion').value) || 60);
+    var periodo = Math.max(1, Number(el('capas-periodo').value) || 15);
+    var inicio = Date.now() - duracion * 30000; // mitad de la duración
+    var capas = window.AionTiempo.capas(duracion, periodo, Date.now(), inicio);
+    box.innerHTML = window.AionTiempo.svgCruzado(
+      duracion, periodo, 300, Date.now(), inicio);
+    el('capas-resumen').innerHTML =
+      '<p class="note">Lineal: ' +
+      Math.round(capas.lineal.progreso * 100) + '% de ' + duracion +
+      ' min · Circular: ciclo ' + capas.circular.ciclo + ', fase ' +
+      Math.round(capas.circular.faseGrados) + '° de ' + periodo +
+      ' min · Cruzado: vuelta ' + capas.cruzado.punto.vuelta +
+      ' de ' + capas.cruzado.vueltasTotales +
+      ' en la hélice.</p>';
+    var bucles = premisa9.bucles || [];
+    el('capas-bucles').innerHTML = bucles.length
+      ? bucles.map(function (b) {
+          return '<article class="automation"><h3>' + escapeHtml(b.accion) +
+            ' <span class="badge">' + escapeHtml(b.estado) + '</span></h3>' +
+            '<p class="note">cada ' + b.cadaMin + ' min · vuelta ' +
+            b.vueltasHechas + '/' + b.veces +
+            (b.proximaVueltaEn ? ' · próxima: ' +
+              escapeHtml(formatWhen(b.proximaVueltaEn)) : '') +
+            '</p></article>';
+        }).join('')
+      : '<p class="note">Sin bucles todavía. Crea uno desde Premisa 9: ' +
+        '<code>AUTOMATIZAR contar-capitulos CADA 60 VECES 3</code>.</p>';
+  }
+  el('capas-duracion').addEventListener('input', renderCapas);
+  el('capas-periodo').addEventListener('input', renderCapas);
 
   restore();
   render();

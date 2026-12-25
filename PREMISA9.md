@@ -99,3 +99,22 @@ límites y la automatización de permisos se aplican siempre:
   precargados, anillo que ilumina las premisas usadas y propuestas con
   botones Aprobar/Rechazar. El modo **Bloque** del panel muestra pasado,
   presente y futuro coexistiendo en un solo mapa temporal.
+
+## Capas del tiempo y bucles temporales
+
+Tres capas coexisten sobre el mismo instante (`app/tiempo.js`):
+
+- **Lineal**: duración con principio y fin; transcurrido, restante y
+  progreso. En el lenguaje: `EJECUTAR <accion> DURANTE <minutos>` y
+  `OBSERVAR lineal`.
+- **Circular**: fase (0-360°) y ciclo de un periodo que vuelve.
+  `OBSERVAR circular`.
+- **Cruzado**: circular × lineal = una hélice. Cada vuelta regresa a
+  la misma fase en otra altura, nunca al mismo punto.
+  `OBSERVAR cruzado`. El Panel Edward lo dibuja y permite ajustar
+  duración y periodo.
+
+**Bucles temporales**: `AUTOMATIZAR <accion> CADA <minutos> VECES <n>`
+crea un bucle acotado de n vueltas (1-100) que se cierra solo; ningún
+bucle de Aion es infinito. `OBSERVAR bucles` los lista y la parada
+total sigue por encima de cualquier bucle.

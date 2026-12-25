@@ -186,6 +186,28 @@
       historial y automatizaciones de abajo, cada tiempo por su lado.</p>
   </section>
 
+  <section aria-labelledby="capas-titulo">
+    <h2 id="capas-titulo">Capas del tiempo</h2>
+    <p class="note">Tres capas sobre el mismo instante. <strong>Lineal</strong>:
+      duración con principio y fin, el tiempo que se gasta.
+      <strong>Circular</strong>: fase de un ciclo que vuelve.
+      <strong>Cruzado</strong>: circular × lineal = una hélice; cada vuelta
+      regresa a la misma fase en otra altura, nunca al mismo punto.
+      Los <strong>bucles temporales</strong> repiten una acción un número
+      acotado de vueltas y se cierran solos: ninguno es infinito.</p>
+    <div class="actions">
+      <label>Duración lineal (min)
+        <input type="number" id="capas-duracion" value="60" min="1"></label>
+      <label>Periodo circular (min)
+        <input type="number" id="capas-periodo" value="15" min="1"></label>
+    </div>
+    <div id="capas-svg"></div>
+    <div id="capas-resumen"></div>
+    <h3>Bucles temporales</h3>
+    <div id="capas-bucles"><p class="note">Sin bucles todavía. Crea uno desde
+      Premisa 9: <code>AUTOMATIZAR contar-capitulos CADA 60 VECES 3</code>.</p></div>
+  </section>
+
   <section aria-labelledby="premisa9-titulo">
     <h2 id="premisa9-titulo">Lenguaje Premisa 9</h2>
     <p class="note">El lenguaje propio de Aion: nueve premisas en anillo,
@@ -231,6 +253,7 @@
   </footer>
 </div>
 <script src="machine.js"></script>
+<script src="tiempo.js"></script>
 <script src="premisa9.js"></script>
 <script src="panel-edward.js"></script>
 </body>
