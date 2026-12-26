@@ -263,6 +263,27 @@ ESCUCHAR TODO</textarea>
     <div id="botbit-output"><p class="note">Todavía no emites ninguna onda.</p></div>
   </section>
 
+  <section aria-labelledby="reciclador-titulo">
+    <h2 id="reciclador-titulo">Motores recicladores y ChatIA</h2>
+    <p class="note">Imágenes y videos reutilizables: agentes IA locales
+    catalogan escenas, personajes y ondas con huella, detectan duplicados
+    y proponen reciclaje (largo → corto, escena → póster, onda → banda
+    sonora) sin regenerar. ChatIA entiende español y ejecuta bajo el
+    protocolo de límites; es IA local, sin red.</p>
+    <div class="row">
+      <button type="button" id="reciclar-plan">♻️ Plan de reciclaje</button>
+      <button type="button" id="reciclar-guion">Guion reciclado</button>
+    </div>
+    <div id="reciclador-output"><p class="note">Sin plan todavía.</p></div>
+    <label for="chatia-input"><strong>ChatIA de Aion</strong></label>
+    <textarea id="chatia-input" rows="2"
+      placeholder="Ej.: genera un video corto · recicla las escenas · ¿qué es Premisa 9?"></textarea>
+    <div class="row">
+      <button type="button" id="chatia-enviar">Enviar a ChatIA</button>
+    </div>
+    <div id="chatia-output"><p class="note">ChatIA lista.</p></div>
+  </section>
+
   <section aria-labelledby="historial-titulo">
     <h2 id="historial-titulo">Historial de ejecuciones</h2>
     <div class="actions">
@@ -287,6 +308,8 @@ ESCUCHAR TODO</textarea>
 <script src="ondas.js"></script>
 <script src="botbit.js"></script>
 <script src="video.js"></script>
+<script src="reciclador.js"></script>
+<script src="chatia.js"></script>
 <script src="panel-edward.js"></script>
 </body>
 </html>
