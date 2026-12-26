@@ -651,6 +651,17 @@
       machine.log('info', 'Ondas: ' + r.senales.length + ' señal(es) emitida(s)');
     } catch (error) { botbitOut('<p class="note">' + esc(error.message) + '</p>'); }
   });
+  el('ondas-sonido').addEventListener('click', function () {
+    try {
+      var r = window.AionOndas.ejecutar(el('ondas-program').value);
+      window.AionOndas.reproducir(r.senales).then(function (res) {
+        botbitOut('<p class="note">Sonando ' + res.notas +
+          ' onda(s): magnética grave, cósmica media, luz aguda.</p>');
+      }).catch(function (error) {
+        botbitOut('<p class="note">' + esc(error.message) + '</p>');
+      });
+    } catch (error) { botbitOut('<p class="note">' + esc(error.message) + '</p>'); }
+  });
   el('ondas-adapt').addEventListener('click', function () {
     try {
       el('ondas-program').value = window.AionOndas.premisa9AOndas(
