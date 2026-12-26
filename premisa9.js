@@ -67,6 +67,12 @@
         'AUTOMATIZAR contar-capitulos CADA 60'
     },
     {
+      titulo: 'Video automatizado',
+      programa: '# Genera el corto ahora y programa el largo\n' +
+        'EJECUTAR generar-video-corto\n' +
+        'AUTOMATIZAR generar-video-largo CADA 1440'
+    },
+    {
       titulo: 'Capas y bucles del tiempo',
       programa: '# Lineal, circular y cruzado coexisten\n' +
         'OBSERVAR lineal\nOBSERVAR circular\nOBSERVAR cruzado\n' +

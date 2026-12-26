@@ -53,6 +53,28 @@
     });
   }, { sensitive: true, objective: 'Publicar el lanzamiento de Aion (simulado)' });
 
+  // Video automatizado: acciones locales de Machine, invocables desde
+  // Premisa 9 (EJECUTAR / AUTOMATIZAR) y desde automatizaciones.
+  // Generan y descargan localmente; nunca publican.
+  function accionVideo(formato) {
+    return function (params, ctx) {
+      ctx.log('Generando video ' + formato + ' de Aion con banda sonora');
+      return window.AionVideo.generar(formato).then(function (r) {
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(r.blob);
+        link.download = 'aion-video-' + formato + '.' + r.extension;
+        link.click();
+        URL.revokeObjectURL(link.href);
+        return { formato: formato, extension: r.extension,
+          segundos: r.plan.segundosTotales, publicado: false };
+      });
+    };
+  }
+  machine.register('generar-video-largo', accionVideo('largo'),
+    { objective: 'Generar el video largo de Aion (local)' });
+  machine.register('generar-video-corto', accionVideo('corto'),
+    { objective: 'Generar el video corto de Aion (local)' });
+
   // --- Automatizaciones programables sobre Machine ---
   automations = new window.AionMachine.Automations(machine, {
     onChange: function () { render(); save(); }
