@@ -749,6 +749,40 @@
     generarVideoContinuidad('corto');
   });
 
+  // --- Motores recicladores y ChatIA ---
+  var catalogo = window.AionReciclador.catalogoAion(window.AionVideo);
+  var agenteReciclador = new window.AionReciclador.AgenteReciclador(catalogo);
+  var agenteGuion = new window.AionReciclador.AgenteGuion(catalogo);
+  var chatia = new window.AionChatIA.ChatIA();
+  function recicladorOut(html) { el('reciclador-output').innerHTML = html; }
+  function mostrarPlanReciclaje() {
+    var plan = agenteReciclador.plan();
+    recicladorOut('<p><strong>' + plan.length +
+      ' activos reutilizables</strong> (huella anti-duplicados):</p><ul>' +
+      plan.map(function (p) {
+        return '<li>' + esc(p.activo) + ' (' + esc(p.tipo) + ') → ' +
+          esc(p.reutilizarComo.join(', ')) + '</li>';
+      }).join('') + '</ul>');
+    machine.log('info', 'Agente reciclador: plan de ' + plan.length +
+      ' activos');
+  }
+  el('reciclar-plan').addEventListener('click', mostrarPlanReciclaje);
+  el('reciclar-guion').addEventListener('click', function () {
+    recicladorOut('<pre>' + esc(agenteGuion.guion()) + '</pre>');
+  });
+  el('chatia-enviar').addEventListener('click', function () {
+    var mensaje = el('chatia-input').value.trim();
+    if (!mensaje) return;
+    var r = chatia.responder(mensaje);
+    el('chatia-output').innerHTML = '<p><strong>Tú:</strong> ' +
+      esc(mensaje) + '</p><p><strong>ChatIA:</strong> ' +
+      esc(r.respuesta) + '</p>';
+    machine.log('info', 'ChatIA: ' + (r.accion || 'respuesta'));
+    if (r.accion === 'generar-video-corto') generarVideoContinuidad('corto');
+    if (r.accion === 'generar-video-largo') generarVideoContinuidad('largo');
+    if (r.accion === 'plan-reciclaje') mostrarPlanReciclaje();
+  });
+
   restore();
   render();
   machine.log('info', 'Panel Edward cargado; Machine en estado ' + machine.state);
