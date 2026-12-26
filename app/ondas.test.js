@@ -33,6 +33,14 @@ test('adaptador Premisa 9 <-> Ondas conserva la sentencia', () => {
   assert.strictEqual(Ondas.ondasAPremisa9(ondas), p9);
 });
 
+test('sonificación: registros grave, medio y agudo por portadora', () => {
+  const mag = Ondas.notaAudible(Ondas.codificar('MAGNETICA', 'memoria'));
+  const cos = Ondas.notaAudible(Ondas.codificar('COSMICA', 'bloque'));
+  const luz = Ondas.notaAudible(Ondas.codificar('LUZ', 'anuncio'));
+  assert.ok(mag.hz < cos.hz && cos.hz < luz.hz);
+  assert.ok(luz.volumen > 0 && luz.volumen <= 0.2);
+});
+
 test('rechaza verbos y mensajes inválidos', () => {
   assert.throws(() => Ondas.parsear('GRITAR hola'));
   assert.throws(() => Ondas.codificar('LUZ', ''));
