@@ -65,7 +65,7 @@
       accion = 'generar-video-largo';
       respuesta = 'Genero el video largo (16:9, 12 escenas) con banda sonora.';
     } else if (/atomo|proton|foton|token|ilimitado/.test(texto)) {
-      accion = 'plan-reciclaje';
+      accion = 'tokens';
       respuesta = 'El motor Átomos·Protones·Fotones convierte energía ' +
         'simulada en metadatos y genera un token local AION por escena, ' +
         'con videos largos y cortos sin límite de escenas desde una semilla.';

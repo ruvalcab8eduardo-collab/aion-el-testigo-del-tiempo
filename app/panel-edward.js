@@ -781,6 +781,7 @@
     if (r.accion === 'generar-video-corto') generarVideoContinuidad('corto');
     if (r.accion === 'generar-video-largo') generarVideoContinuidad('largo');
     if (r.accion === 'plan-reciclaje') mostrarPlanReciclaje();
+    if (r.accion === 'tokens') el('atomos-tokens').click();
   });
 
   // --- Átomos, protones y fotones: energía → metadatos → token ---
