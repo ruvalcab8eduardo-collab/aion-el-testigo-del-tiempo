@@ -20,6 +20,13 @@ test('video corto: 9:16 vertical con gancho de la continuidad', () => {
   assert.strictEqual(p.escenas[4].id, 'cierre');
 });
 
+test('banda sonora: pasado grave, presente medio, futuro agudo', () => {
+  const pasado = Video.notasEscena({ esfera: 'pasado' })[0];
+  const presente = Video.notasEscena({ esfera: 'presente' })[0];
+  const futuro = Video.notasEscena({ esfera: 'futuro' })[0];
+  assert.ok(pasado < presente && presente < futuro);
+});
+
 test('personajes reales de la continuidad en cada escena', () => {
   for (const e of Video.ESCENAS) {
     assert.ok(e.personajes.length >= 1, e.id);

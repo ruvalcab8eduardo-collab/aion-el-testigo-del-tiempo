@@ -49,3 +49,10 @@ botón «Adaptar Premisa 9 → Ondas».
 - **Motor de video**: convierte el guion del E-book (`EBOOK.md`) en
   escenas y genera un MP4 en el navegador (WebM si no soporta MP4),
   con descarga local. Sin red y sin publicación.
+
+## Ondas y video
+
+Cada esfera suena en su registro en la banda sonora del video
+(pasado/magnética grave, presente/cósmica media, futuro/luz
+aguda), y `RESONAR` anuncia el programa en las tres portadoras
+antes de generar: `RESONAR el cristal sigue vivo`.

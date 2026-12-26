@@ -35,3 +35,19 @@ En el Panel Edward, sección «BotBit, Ondas y motor MP4»:
 botones **Video largo MP4** y **Video corto MP4**. El archivo se
 descarga localmente; publicarlo requiere tu autorización, como
 siempre.
+
+## Automatización y audio
+
+- Acciones de Machine `generar-video-largo` y `generar-video-corto`,
+  invocables desde Premisa 9 y desde automatizaciones del panel:
+
+  ```
+  EJECUTAR generar-video-corto
+  AUTOMATIZAR generar-video-largo CADA 1440
+  ```
+
+  Bajo el protocolo de límites: la parada total manda, todo queda
+  auditado y nada se publica; el archivo se descarga localmente.
+- Banda sonora integrada en la grabación: arpegio por escena según
+  su esfera (pasado grave, presente medio, futuro agudo), en la
+  misma pista del MP4/WebM.
