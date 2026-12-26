@@ -25,6 +25,10 @@ p.note { font-size: 14px; color: #888; }
 .reguladores button { padding: 8px 14px; font-size: 14px; }
 .reguladores input[type="range"] { flex: 1; min-width: 120px; }
 .reguladores label { font-size: 14px; color: #aaa; }
+.escenas { display: flex; gap: 8px; overflow-x: auto; margin-top: 12px; padding-bottom: 6px; }
+.escenas figure { margin: 0; flex: 0 0 150px; cursor: pointer; }
+.escenas canvas { width: 150px; height: 84px; border-radius: 6px; border: 1px solid #333; }
+.escenas figcaption { font-size: 12px; color: #aaa; text-align: center; }
 </style>
 </head>
 <body>
@@ -66,7 +70,9 @@ p.note { font-size: 14px; color: #888; }
 </select>
 <button type="button" id="ver-pantalla">⛶ Pantalla completa</button>
 <button type="button" id="ver-descargar">⬇ Descargar</button>
+<button type="button" id="ver-bucle">🔁 Bucle: no</button>
 </div>
+<div class="escenas" id="ver-escenas" aria-label="Escenas de la continuidad"></div>
 <p class="note" id="ver-estado">Elige video largo (16:9, continuidad completa) o corto
 (9:16 vertical). Se genera en tu navegador con personajes, escenas y banda
 sonora de Aion, y se reproduce aquí mismo. Nada se publica.</p>
@@ -135,6 +141,39 @@ sonora de Aion, y se reproduce aquí mismo. Nada se publica.</p>
   });
   document.getElementById('ver-pantalla').addEventListener('click', function () {
     if (reproductor.requestFullscreen) reproductor.requestFullscreen();
+  });
+  document.getElementById('ver-bucle').addEventListener('click', function (e) {
+    reproductor.loop = !reproductor.loop;
+    e.target.textContent = '🔁 Bucle: ' + (reproductor.loop ? 'sí' : 'no');
+  });
+  // Miniaturas de las escenas de la continuidad; al tocar una, el
+  // video largo salta a ese punto si ya está generado.
+  var tira = document.getElementById('ver-escenas');
+  window.AionVideo.plan('largo').escenas.forEach(function (escena, i) {
+    var figura = document.createElement('figure');
+    var lienzo = document.createElement('canvas');
+    lienzo.width = 300; lienzo.height = 169;
+    window.AionVideo.dibujar(lienzo.getContext('2d'), escena, 0.5, 300, 169);
+    var pie = document.createElement('figcaption');
+    pie.textContent = escena.n + '. ' + escena.titulo;
+    figura.appendChild(lienzo); figura.appendChild(pie);
+    figura.addEventListener('click', function () {
+      if (reproductor.duration && formatoActual === 'largo') {
+        reproductor.currentTime = i * escena.segundos;
+        reproductor.play();
+      } else {
+        estado.textContent = 'Escena ' + escena.n + ': ' + escena.texto +
+          ' Genera el video largo para saltar a ella.';
+      }
+    });
+    tira.appendChild(figura);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!urlActual || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault();
+      if (reproductor.paused) reproductor.play(); else reproductor.pause(); }
+    if (e.code === 'ArrowRight') reproductor.currentTime += 5;
+    if (e.code === 'ArrowLeft') reproductor.currentTime -= 5;
   });
   document.getElementById('ver-descargar').addEventListener('click', function () {
     if (!urlActual) { estado.textContent = 'Primero genera un video.'; return; }
