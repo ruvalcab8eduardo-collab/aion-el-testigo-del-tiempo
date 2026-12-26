@@ -631,6 +631,64 @@
   el('capas-duracion').addEventListener('input', renderCapas);
   el('capas-periodo').addEventListener('input', renderCapas);
 
+  // BotBit + Ondas + motor MP4 (añadido sin quitar nada).
+  function botbitOut(html) { el('botbit-output').innerHTML = html; }
+  function esc(texto) {
+    return String(texto).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  el('ondas-run').addEventListener('click', function () {
+    try {
+      var r = window.AionOndas.ejecutar(el('ondas-program').value);
+      botbitOut('<ul class="plain">' + r.senales.map(function (s) {
+        return '<li>' + s.glifo + ' <strong>' + s.portadora + '</strong> ' +
+          esc(s.mensaje) + ' <span class="note">(' + s.esfera + ', suma ' +
+          s.suma + ')</span></li>';
+      }).join('') + '</ul><p class="note">Escuchado: ' +
+        r.escuchado.length + ' onda(s) íntegra(s).</p>');
+      machine.log('info', 'Ondas: ' + r.senales.length + ' señal(es) emitida(s)');
+    } catch (error) { botbitOut('<p class="note">' + esc(error.message) + '</p>'); }
+  });
+  el('ondas-adapt').addEventListener('click', function () {
+    try {
+      el('ondas-program').value = window.AionOndas.premisa9AOndas(
+        el('premisa9-program').value);
+      botbitOut('<p class="note">Programa Premisa 9 adaptado a Ondas. ' +
+        'Pulsa «Emitir y escuchar».</p>');
+    } catch (error) { botbitOut('<p class="note">' + esc(error.message) + '</p>'); }
+  });
+  el('botbit-colonia').addEventListener('click', function () {
+    var semilla = window.AionBotBit.crearBot({ nombre: 'Aion', tarea: 'observar' });
+    var colonia = window.AionBotBit.colonia(semilla,
+      { paradaTotal: !!machine.paused });
+    botbitOut('<p>Colonia BotBit: <strong>' + colonia.length + '</strong> bot(s)' +
+      (machine.paused ? ' — parada total activa: no se replicó ninguno.' :
+        ', generaciones 0–' + Math.max.apply(null,
+          colonia.map(function (b) { return b.generacion; })) +
+        ', presupuesto acotado y autoreparación desde la semilla.') + '</p>');
+    machine.log('info', 'BotBit: colonia de ' + colonia.length + ' bot(s)');
+  });
+  el('botbit-video').addEventListener('click', function () {
+    botbitOut('<p class="note">Generando video del E-book…</p>');
+    window.AionBotBit.generarVideo(window.AionBotBit.GUION_EBOOK)
+      .then(function (r) {
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(r.blob);
+        link.download = 'aion-ebook.' + r.extension;
+        link.click();
+        URL.revokeObjectURL(link.href);
+        botbitOut('<p>Video generado: <strong>aion-ebook.' + r.extension +
+          '</strong> (' + r.plan.escenas.length + ' escenas, ' +
+          r.plan.segundosTotales + ' s). Se descargó localmente.</p>');
+        machine.log('info', 'Motor MP4: video ' + r.extension + ' generado');
+      })
+      .catch(function (error) {
+        botbitOut('<p class="note">' + esc(error.message) + '</p>');
+      });
+  });
+
   restore();
   render();
   machine.log('info', 'Panel Edward cargado; Machine en estado ' + machine.state);
