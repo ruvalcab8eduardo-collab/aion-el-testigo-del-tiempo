@@ -288,7 +288,7 @@ ESCUCHAR TODO</textarea>
     sin límite de escenas, reproducibles desde la semilla. Simulación
     local: no son partículas reales ni criptomoneda.</p>
     <div class="row">
-      <label>Escenas <input type="number" id="atomos-escenas" value="24" min="1"></label>
+      <label>Escenas <input type="number" id="atomos-escenas" value="24" min="1" max="1000"></label>
       <label>Semilla <input type="number" id="atomos-semilla" value="9"></label>
       <button type="button" id="atomos-tokens">Generar tokens</button>
       <button type="button" id="atomos-largo">Video largo ilimitado</button>
@@ -324,6 +324,7 @@ ESCUCHAR TODO</textarea>
 <script src="reciclador.js"></script>
 <script src="chatia.js"></script>
 <script src="atomos.js"></script>
+<script src="adaptadores.js"></script>
 <script src="panel-edward.js"></script>
 </body>
 </html>
