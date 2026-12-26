@@ -322,6 +322,59 @@
     });
   }
 
+  /*
+   * Modo cine creativo (como los videos de referencia): cámara que
+   * acerca y panea, lluvia de partículas, brillo neón, viñeta,
+   * barras cinematográficas y texto que aparece con rebote.
+   */
+  function dibujarCine(ctx, escena, progreso, w, h) {
+    var zoom = 1 + progreso * 0.18;
+    var paneo = (progreso - 0.5) * w * 0.05;
+    ctx.save();
+    ctx.translate(w / 2 + paneo, h / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-w / 2, -h / 2);
+    dibujar(ctx, escena, progreso, w, h);
+    ctx.restore();
+    // lluvia / partículas de luz
+    ctx.strokeStyle = 'rgba(180,220,255,0.55)';
+    ctx.lineWidth = 2;
+    for (var i = 0; i < 70; i++) {
+      var x = (Math.sin(i * 91.7) * 0.5 + 0.5) * w;
+      var y = ((i * 137 + progreso * h * 1.6) % h);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 18);
+      ctx.stroke();
+    }
+    // viñeta
+    var vineta = ctx.createRadialGradient(w / 2, h / 2, h * 0.35,
+      w / 2, h / 2, h * 0.85);
+    vineta.addColorStop(0, 'transparent');
+    vineta.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = vineta;
+    ctx.fillRect(0, 0, w, h);
+    // barras cinematográficas en horizontal
+    if (w > h) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, w, h * 0.07);
+      ctx.fillRect(0, h * 0.93, w, h * 0.07);
+    }
+    // texto con rebote al entrar la escena
+    var rebote = Math.min(1, progreso * 4);
+    var escala = 0.7 + 0.3 * (1 - Math.pow(1 - rebote, 3));
+    ctx.save();
+    ctx.translate(w / 2, h * 0.16);
+    ctx.scale(escala, escala);
+    ctx.globalAlpha = rebote;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#1c5f9e';
+    ctx.lineWidth = 6;
+    ctx.font = 'bold ' + Math.round(w * 0.045) + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeText(escena.titulo, 0, 0, w * 0.9);
+    ctx.fillText(escena.titulo, 0, 0, w * 0.9);
+    ctx.restore();
+  }
+
   function generar(formato, planExterno) {
     if (typeof document === 'undefined' ||
         typeof MediaRecorder === 'undefined') {
@@ -367,7 +420,7 @@
         var idx = Math.min(p.escenas.length - 1,
           Math.floor(t / p.escenas[0].segundos));
         var escena = p.escenas[idx];
-        dibujar(ctx, escena,
+        dibujarCine(ctx, escena,
           (t - idx * escena.segundos) / escena.segundos, p.ancho, p.alto);
         if (ahora - inicio < totalMs) requestAnimationFrame(cuadro);
         else grabadora.stop();
@@ -377,7 +430,7 @@
 
   var api = { PERSONAJES: PERSONAJES, ESCENAS: ESCENAS,
     FORMATOS: FORMATOS, plan: plan, generar: generar, dibujar: dibujar,
-    notasEscena: notasEscena };
+    notasEscena: notasEscena, dibujarCine: dibujarCine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.AionVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);
