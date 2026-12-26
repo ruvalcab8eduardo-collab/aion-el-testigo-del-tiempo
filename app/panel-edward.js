@@ -783,6 +783,51 @@
     if (r.accion === 'plan-reciclaje') mostrarPlanReciclaje();
   });
 
+  // --- Átomos, protones y fotones: energía → metadatos → token ---
+  function planAtomos(formato) {
+    return window.AionAtomos.planIlimitado(window.AionVideo, formato,
+      Math.max(1, Number(el('atomos-escenas').value) || 24),
+      Number(el('atomos-semilla').value) || 9);
+  }
+  el('atomos-tokens').addEventListener('click', function () {
+    var p = planAtomos('largo');
+    el('atomos-output').innerHTML = '<p><strong>' + p.escenas.length +
+      ' tokens AION</strong> (semilla ' + p.semilla + '):</p><ul>' +
+      p.escenas.slice(0, 12).map(function (e) {
+        return '<li>' + esc(e.token) + ' · ⚛' + e.metadatos.atomos +
+          ' ⊕' + e.metadatos.protones + ' γ' + e.metadatos.fotones +
+          ' · ' + e.metadatos.energia + ' eV</li>';
+      }).join('') + '</ul>';
+    machine.log('info', 'Átomos: ' + p.escenas.length + ' tokens generados');
+  });
+  function videoIlimitado(formato) {
+    var p = planAtomos(formato);
+    el('atomos-output').innerHTML = '<p class="note">Generando video ' +
+      formato + ' de ' + p.escenas.length + ' escenas (' +
+      p.segundosTotales + ' s)…</p>';
+    window.AionVideo.generar(formato, p).then(function (r) {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(r.blob);
+      link.download = 'aion-video-' + formato + '-ilimitado.' + r.extension;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      el('atomos-output').innerHTML = '<p>Video ' + formato +
+        ' ilimitado generado con ' + p.tokens.length +
+        ' tokens. Descargado localmente.</p>';
+      machine.log('info', 'Átomos: video ' + formato + ' ilimitado, ' +
+        p.tokens.length + ' tokens');
+    }).catch(function (error) {
+      el('atomos-output').innerHTML = '<p class="note">' +
+        esc(error.message) + '</p>';
+    });
+  }
+  el('atomos-largo').addEventListener('click', function () {
+    videoIlimitado('largo');
+  });
+  el('atomos-corto').addEventListener('click', function () {
+    videoIlimitado('corto');
+  });
+
   restore();
   render();
   machine.log('info', 'Panel Edward cargado; Machine en estado ' + machine.state);

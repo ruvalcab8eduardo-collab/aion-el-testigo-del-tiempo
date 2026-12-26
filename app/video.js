@@ -322,13 +322,13 @@
     });
   }
 
-  function generar(formato) {
+  function generar(formato, planExterno) {
     if (typeof document === 'undefined' ||
         typeof MediaRecorder === 'undefined') {
       return Promise.reject(new Error(
         'El motor de video necesita un navegador con MediaRecorder'));
     }
-    var p = plan(formato);
+    var p = planExterno || plan(formato);
     var canvas = document.createElement('canvas');
     canvas.width = p.ancho; canvas.height = p.alto;
     var ctx = canvas.getContext('2d');
