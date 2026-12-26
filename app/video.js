@@ -213,15 +213,28 @@
     ctx.moveTo(-30 * escala, 0); ctx.lineTo(-22 * escala, -alto * 0.72);
     ctx.lineTo(22 * escala, -alto * 0.72); ctx.lineTo(30 * escala, 0);
     ctx.closePath(); ctx.fill();
-    // cabeza y pelo
-    ctx.fillStyle = p.piel;
+    // Persona real en silueta cinematográfica: sin caricatura,
+    // rostro en sombra con luz de contorno, como los videos de
+    // referencia. La versión fotorrealista se genera con IA.
+    var sombra = ctx.createLinearGradient(-30 * escala, 0, 30 * escala, 0);
+    sombra.addColorStop(0, '#05050a');
+    sombra.addColorStop(0.75, p.piel);
+    sombra.addColorStop(1, p.color);
+    ctx.fillStyle = sombra;
     ctx.beginPath();
-    ctx.arc(0, -alto * 0.86, 30 * escala, 0, Math.PI * 2); ctx.fill();
+    ctx.ellipse(0, -alto * 0.86, 24 * escala, 30 * escala, 0, 0,
+      Math.PI * 2); ctx.fill();
     ctx.fillStyle = p.pelo;
     ctx.beginPath();
-    ctx.arc(0, -alto * 0.9, 31 * escala, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(-31 * escala, -alto * 0.9, 10 * escala, alto * 0.3);
-    ctx.fillRect(21 * escala, -alto * 0.9, 10 * escala, alto * 0.3);
+    ctx.ellipse(0, -alto * 0.92, 25 * escala, 18 * escala, 0, Math.PI,
+      Math.PI * 2); ctx.fill();
+    ctx.fillRect(-25 * escala, -alto * 0.92, 8 * escala, alto * 0.34);
+    ctx.fillRect(17 * escala, -alto * 0.92, 8 * escala, alto * 0.34);
+    // hombros y torso de persona, no de caricatura
+    ctx.fillStyle = sombra;
+    ctx.beginPath();
+    ctx.ellipse(0, -alto * 0.68, 34 * escala, 16 * escala, 0, 0,
+      Math.PI * 2); ctx.fill();
     // arma
     ctx.strokeStyle = '#dddddd'; ctx.lineWidth = 6 * escala;
     var manoX = 42 * escala, manoY = -alto * 0.55;
