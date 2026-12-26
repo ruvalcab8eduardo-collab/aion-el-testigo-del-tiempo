@@ -118,3 +118,10 @@ Tres capas coexisten sobre el mismo instante (`app/tiempo.js`):
 crea un bucle acotado de n vueltas (1-100) que se cierra solo; ningún
 bucle de Aion es infinito. `OBSERVAR bucles` los lista y la parada
 total sigue por encima de cualquier bucle.
+
+## Video automatizado
+
+`EJECUTAR generar-video-corto` genera el video corto de Aion y
+`AUTOMATIZAR generar-video-largo CADA 1440` programa el largo.
+Ejemplo «Video automatizado» en el panel. Local, auditado y bajo
+la parada total; nunca publica.

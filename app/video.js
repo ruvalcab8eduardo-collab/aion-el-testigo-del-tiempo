@@ -290,6 +290,38 @@
     });
   }
 
+  /*
+   * Banda sonora mejorada: arpegio por escena según su esfera
+   * (pasado grave, presente medio, futuro agudo) con envolvente
+   * suave, mezclada en la misma grabación del video.
+   */
+  var BASE_ESFERA = { pasado: 110, presente: 220, futuro: 440 };
+  function notasEscena(escena) {
+    var base = BASE_ESFERA[escena.esfera] || 220;
+    return [1, 1.25, 1.5, 2].map(function (factor) {
+      return Math.round(base * factor * 100) / 100;
+    });
+  }
+
+  function bandaSonora(audioCtx, destino, p) {
+    var t0 = audioCtx.currentTime + 0.05;
+    p.escenas.forEach(function (escena, i) {
+      var inicio = t0 + i * escena.segundos;
+      notasEscena(escena).forEach(function (hz, k) {
+        var osc = audioCtx.createOscillator();
+        var ganancia = audioCtx.createGain();
+        osc.type = escena.esfera === 'futuro' ? 'triangle' : 'sine';
+        osc.frequency.value = hz;
+        var t = inicio + k * (escena.segundos / 4);
+        ganancia.gain.setValueAtTime(0, t);
+        ganancia.gain.linearRampToValueAtTime(0.14, t + 0.12);
+        ganancia.gain.linearRampToValueAtTime(0, t + escena.segundos / 4);
+        osc.connect(ganancia); ganancia.connect(destino);
+        osc.start(t); osc.stop(t + escena.segundos / 4 + 0.05);
+      });
+    });
+  }
+
   function generar(formato) {
     if (typeof document === 'undefined' ||
         typeof MediaRecorder === 'undefined') {
@@ -303,14 +335,27 @@
     var mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm']
       .filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
     if (!mime) return Promise.reject(new Error('Sin formato de video soportado'));
-    var grabadora = new MediaRecorder(canvas.captureStream(p.fps),
-      { mimeType: mime, videoBitsPerSecond: 6000000 });
+    var flujo = canvas.captureStream(p.fps);
+    var audioCtx = null;
+    var Ctx = global.AudioContext || global.webkitAudioContext;
+    if (Ctx) {
+      audioCtx = new Ctx();
+      var destinoAudio = audioCtx.createMediaStreamDestination();
+      destinoAudio.stream.getAudioTracks().forEach(function (pista) {
+        flujo.addTrack(pista);
+      });
+      bandaSonora(audioCtx, destinoAudio, p);
+    }
+    var grabadora = new MediaRecorder(flujo,
+      { mimeType: mime, videoBitsPerSecond: 6000000,
+        audioBitsPerSecond: 128000 });
     var trozos = [];
     grabadora.ondataavailable = function (e) {
       if (e.data.size) trozos.push(e.data);
     };
     return new Promise(function (resolve) {
       grabadora.onstop = function () {
+        if (audioCtx) audioCtx.close();
         resolve({ blob: new Blob(trozos, { type: mime }),
           extension: mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm', plan: p });
       };
@@ -331,7 +376,8 @@
   }
 
   var api = { PERSONAJES: PERSONAJES, ESCENAS: ESCENAS,
-    FORMATOS: FORMATOS, plan: plan, generar: generar, dibujar: dibujar };
+    FORMATOS: FORMATOS, plan: plan, generar: generar, dibujar: dibujar,
+    notasEscena: notasEscena };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.AionVideo = api;
 })(typeof window !== 'undefined' ? window : globalThis);
