@@ -72,3 +72,14 @@ node --test app/machine.test.js app/premisa9.test.js
 ## Despliegue
 
 Sitio estático; ver `DEPLOY.md`.
+
+## BotBit, Ondas y motor MP4
+
+Añadido sin quitar nada: bot y bit autoreplicables con presupuesto
+acotado y autoreparables (`app/botbit.js`), lenguaje **Ondas** de
+ondas magnéticas, cósmicas y de luz con adaptador Premisa 9 ↔ Ondas
+(`app/ondas.js`, gramática en `ONDAS.md`), guion del E-book aplicable
+a la aplicación (`EBOOK.md`) y motor generador de video MP4/WebM
+desde ese guion, local y sin publicación. Todo vive en la sección
+«BotBit, Ondas y motor MP4» del Panel Edward, bajo el protocolo de
+límites: la parada total impide replicarse.
