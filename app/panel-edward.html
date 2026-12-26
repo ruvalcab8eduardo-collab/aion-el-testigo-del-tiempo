@@ -234,6 +234,30 @@
     <div id="premisa9-proposals"><p class="note">Sin propuestas todavía.</p></div>
   </section>
 
+  <section aria-labelledby="botbit-titulo">
+    <h2 id="botbit-titulo">BotBit, Ondas y motor MP4</h2>
+    <p class="note">Bot y bit autoreplicables con presupuesto acotado
+      (nunca infinito; la parada total manda) y autoreparables desde su
+      semilla. Lenguaje <strong>Ondas</strong>: magnéticas 〰 que recuerdan,
+      cósmicas ✧ que atraviesan el bloque y luz ☀ que anuncia, con
+      adaptador Premisa 9 ↔ Ondas. Motor de video: genera un MP4
+      (o WebM si tu navegador no soporta MP4) desde el guion del E-book,
+      localmente y sin publicar nada. Docs: <code>ONDAS.md</code>,
+      <code>EBOOK.md</code>.</p>
+    <label for="ondas-program"><strong>Programa Ondas</strong> (una onda por línea)</label>
+    <textarea id="ondas-program" rows="5" spellcheck="false">MAGNETICA el cristal recuerda
+COSMICA el bloque coexiste
+LUZ el futuro anuncia
+ESCUCHAR TODO</textarea>
+    <div class="actions">
+      <button type="button" id="ondas-run">Emitir y escuchar</button>
+      <button type="button" id="ondas-adapt">Adaptar Premisa 9 → Ondas</button>
+      <button type="button" id="botbit-colonia">Crear colonia BotBit</button>
+      <button type="button" id="botbit-video">Generar video del E-book</button>
+    </div>
+    <div id="botbit-output"><p class="note">Todavía no emites ninguna onda.</p></div>
+  </section>
+
   <section aria-labelledby="historial-titulo">
     <h2 id="historial-titulo">Historial de ejecuciones</h2>
     <div class="actions">
@@ -255,6 +279,8 @@
 <script src="machine.js"></script>
 <script src="tiempo.js"></script>
 <script src="premisa9.js"></script>
+<script src="ondas.js"></script>
+<script src="botbit.js"></script>
 <script src="panel-edward.js"></script>
 </body>
 </html>
