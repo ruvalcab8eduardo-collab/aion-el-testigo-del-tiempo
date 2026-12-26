@@ -83,3 +83,12 @@ a la aplicación (`EBOOK.md`) y motor generador de video MP4/WebM
 desde ese guion, local y sin publicación. Todo vive en la sección
 «BotBit, Ondas y motor MP4» del Panel Edward, bajo el protocolo de
 límites: la parada total impide replicarse.
+
+## Motor de video largo y corto
+
+`app/video.js` genera video MP4 (WebM si el navegador no soporta
+MP4) con los personajes y escenas de la continuidad de Aion —
+Kael, Sigrid Valkyrsdóttir, Ixchel Tun y El Olvido; Tierra-Renacida,
+tres esferas, Cinturón de Hueso— en formato largo 16:9 (12 escenas,
+60 s) y corto vertical 9:16 (5 escenas, 15 s), local y sin
+publicación. Detalle en `VIDEO.md`.

@@ -699,6 +699,33 @@
         botbitOut('<p class="note">' + esc(error.message) + '</p>');
       });
   });
+  function generarVideoContinuidad(formato) {
+    var plan = window.AionVideo.plan(formato);
+    botbitOut('<p class="note">Generando video ' + formato + ' (' +
+      plan.escenas.length + ' escenas, ' + plan.segundosTotales +
+      ' s) con Kael, Sigrid, Ixchel y El Olvido…</p>');
+    window.AionVideo.generar(formato).then(function (r) {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(r.blob);
+      link.download = 'aion-video-' + formato + '.' + r.extension;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      botbitOut('<p>Video ' + formato + ' generado: <strong>aion-video-' +
+        formato + '.' + r.extension + '</strong> (' + r.plan.ancho + '×' +
+        r.plan.alto + ', ' + r.plan.segundosTotales +
+        ' s). Se descargó localmente.</p>');
+      machine.log('info', 'Motor de video ' + formato + ': ' +
+        r.extension + ' generado');
+    }).catch(function (error) {
+      botbitOut('<p class="note">' + esc(error.message) + '</p>');
+    });
+  }
+  el('video-largo').addEventListener('click', function () {
+    generarVideoContinuidad('largo');
+  });
+  el('video-corto').addEventListener('click', function () {
+    generarVideoContinuidad('corto');
+  });
 
   restore();
   render();
