@@ -435,6 +435,9 @@
         var escena = p.escenas[idx];
         dibujarCine(ctx, escena,
           (t - idx * escena.segundos) / escena.segundos, p.ancho, p.alto);
+        if (escena.token && global.AionCapas) {
+          global.AionCapas.dibujarToken(ctx, escena, p.ancho, p.alto);
+        }
         if (ahora - inicio < totalMs) requestAnimationFrame(cuadro);
         else grabadora.stop();
       })(inicio);

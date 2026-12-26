@@ -828,6 +828,27 @@
   el('atomos-corto').addEventListener('click', function () {
     videoIlimitado('corto');
   });
+  el('capas-video').addEventListener('click', function () {
+    var p = window.AionCapas.planCapas(window.AionAtomos,
+      window.AionVideo, 'corto',
+      Math.max(1, Number(el('atomos-escenas').value) || 5),
+      Number(el('atomos-semilla').value) || 9);
+    el('atomos-output').innerHTML = '<p class="note">Generando video en ' +
+      'capas (' + p.capas.join(' → ') + ') con token independiente…</p>';
+    window.AionVideo.generar('corto', p).then(function (r) {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(r.blob);
+      link.download = 'aion-video-capas-token.' + r.extension;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      el('atomos-output').innerHTML = '<p>Video en capas generado con ' +
+        p.tokens.length + ' tokens independientes de Pecas.</p>';
+      machine.log('info', 'Capas: video con ' + p.tokens.length + ' tokens');
+    }).catch(function (error) {
+      el('atomos-output').innerHTML = '<p class="note">' +
+        esc(error.message) + '</p>';
+    });
+  });
 
   restore();
   render();
