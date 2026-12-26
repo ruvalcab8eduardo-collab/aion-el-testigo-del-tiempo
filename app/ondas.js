@@ -183,6 +183,54 @@
     }).map(function (s) { return s.mensaje; }).join('\n');
   }
 
+  /*
+   * Sonificación: cada portadora se escucha en su registro audible
+   * (magnética grave, cósmica media, luz aguda); la fase mueve el
+   * paneo estéreo y la amplitud el volumen. Puro y comprobable.
+   */
+  var REGISTRO = { MAGNETICA: 110, COSMICA: 440, LUZ: 1320 };
+  function notaAudible(senal) {
+    if (!senal || !REGISTRO[senal.portadora]) {
+      throw new Error('Señal inválida');
+    }
+    var desplazamiento = (senal.suma % 12) / 12; // hasta una octava
+    return {
+      hz: Math.round(REGISTRO[senal.portadora] *
+        Math.pow(2, desplazamiento) * 100) / 100,
+      paneo: Math.round(Math.sin(senal.fase * Math.PI / 180) * 100) / 100,
+      volumen: Math.round(senal.amplitud * 20) / 100,
+      segundos: 0.9
+    };
+  }
+
+  // Reproduce las señales con WebAudio (solo navegador, tras un clic).
+  function reproducir(senales) {
+    var Ctx = global.AudioContext || global.webkitAudioContext;
+    if (!Ctx) return Promise.reject(new Error('Sin WebAudio en este navegador'));
+    var ctx = new Ctx();
+    var t = ctx.currentTime + 0.05;
+    senales.slice(0, 24).forEach(function (senal) {
+      var nota = notaAudible(senal);
+      var osc = ctx.createOscillator();
+      var ganancia = ctx.createGain();
+      osc.frequency.value = nota.hz;
+      osc.type = senal.portadora === 'LUZ' ? 'triangle' : 'sine';
+      ganancia.gain.setValueAtTime(0, t);
+      ganancia.gain.linearRampToValueAtTime(nota.volumen, t + 0.08);
+      ganancia.gain.linearRampToValueAtTime(0, t + nota.segundos);
+      var destino = ganancia;
+      if (ctx.createStereoPanner) {
+        var paneo = ctx.createStereoPanner();
+        paneo.pan.value = nota.paneo;
+        ganancia.connect(paneo); destino = paneo;
+      }
+      osc.connect(ganancia); destino.connect(ctx.destination);
+      osc.start(t); osc.stop(t + nota.segundos + 0.05);
+      t += nota.segundos * 0.75;
+    });
+    return Promise.resolve({ notas: Math.min(senales.length, 24) });
+  }
+
   var EJEMPLOS = [
     { titulo: 'Tres portadoras',
       programa: 'MAGNETICA el cristal recuerda\n' +
@@ -195,7 +243,8 @@
     PORTADORAS: PORTADORAS, EJEMPLOS: EJEMPLOS,
     codificar: codificar, decodificar: decodificar, reparar: reparar,
     parsear: parsear, ejecutar: ejecutar,
-    premisa9AOndas: premisa9AOndas, ondasAPremisa9: ondasAPremisa9
+    premisa9AOndas: premisa9AOndas, ondasAPremisa9: ondasAPremisa9,
+    notaAudible: notaAudible, reproducir: reproducir
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.AionOndas = api;
