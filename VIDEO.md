@@ -51,3 +51,10 @@ siempre.
 - Banda sonora integrada en la grabación: arpegio por escena según
   su esfera (pasado grave, presente medio, futuro agudo), en la
   misma pista del MP4/WebM.
+
+## Modo cine creativo
+
+Como los videos de referencia de Eduardo: cámara que acerca y
+panea, lluvia de partículas, viñeta, barras cinematográficas en
+horizontal y título que entra con rebote y contorno. Es el modo
+por defecto al generar video largo, corto e ilimitado.
