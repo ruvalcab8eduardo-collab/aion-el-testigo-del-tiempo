@@ -18,6 +18,13 @@ h2 { color: #00ffff; border-bottom: 1px solid #333; padding-bottom: 8px; }
 button, .btn { background: #ffcc00; color: #000; border: none; padding: 12px 24px; font-size: 16px; cursor: pointer; border-radius: 6px; text-decoration: none; display: inline-block; }
 .btn:hover { background: #ffdd44; }
 p.note { font-size: 14px; color: #888; }
+.ventana-video { background: #111; border: 1px solid #333; border-radius: 12px; padding: 16px; margin: 24px 0; }
+.ventana-video video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
+.ventana-video.corto video { width: auto; max-width: 100%; height: 70vh; display: block; margin: 0 auto; }
+.reguladores { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.reguladores button { padding: 8px 14px; font-size: 14px; }
+.reguladores input[type="range"] { flex: 1; min-width: 120px; }
+.reguladores label { font-size: 14px; color: #aaa; }
 </style>
 </head>
 <body>
@@ -30,6 +37,114 @@ p.note { font-size: 14px; color: #888; }
 <div class="sphere presente"></div>
 <div class="sphere futuro"></div>
 </div>
+
+<section class="ventana-video" id="ventana-video" aria-label="Ventana de video de Aion">
+<h2 style="margin-top:0">🎬 Videos de Aion</h2>
+<video id="reproductor" controls playsinline preload="metadata"></video>
+<div class="reguladores">
+<button type="button" id="ver-largo">▶ Video largo</button>
+<button type="button" id="ver-corto">▶ Video corto</button>
+<button type="button" id="ver-pausa">⏸ Pausa</button>
+<button type="button" id="ver-atras">⏪ 5 s</button>
+<button type="button" id="ver-adelante">5 s ⏩</button>
+</div>
+<div class="reguladores">
+<label for="ver-progreso">Progreso</label>
+<input type="range" id="ver-progreso" min="0" max="100" value="0" step="0.1">
+<span id="ver-tiempo">0:00 / 0:00</span>
+</div>
+<div class="reguladores">
+<label for="ver-volumen">Volumen</label>
+<input type="range" id="ver-volumen" min="0" max="1" value="1" step="0.05" style="flex:0 1 140px">
+<button type="button" id="ver-silencio">🔇 Silencio</button>
+<label for="ver-velocidad">Velocidad</label>
+<select id="ver-velocidad">
+<option value="0.5">0.5×</option>
+<option value="1" selected>1×</option>
+<option value="1.5">1.5×</option>
+<option value="2">2×</option>
+</select>
+<button type="button" id="ver-pantalla">⛶ Pantalla completa</button>
+<button type="button" id="ver-descargar">⬇ Descargar</button>
+</div>
+<p class="note" id="ver-estado">Elige video largo (16:9, continuidad completa) o corto
+(9:16 vertical). Se genera en tu navegador con personajes, escenas y banda
+sonora de Aion, y se reproduce aquí mismo. Nada se publica.</p>
+</section>
+<script src="video.js"></script>
+<script>
+(function () {
+  'use strict';
+  var reproductor = document.getElementById('reproductor');
+  var ventana = document.getElementById('ventana-video');
+  var estado = document.getElementById('ver-estado');
+  var progreso = document.getElementById('ver-progreso');
+  var tiempo = document.getElementById('ver-tiempo');
+  var urlActual = null, extensionActual = 'mp4', formatoActual = 'largo';
+  function fmt(s) {
+    if (!isFinite(s)) return '0:00';
+    return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  }
+  function generar(formato) {
+    formatoActual = formato;
+    ventana.classList.toggle('corto', formato === 'corto');
+    estado.textContent = 'Generando video ' + formato + '…';
+    window.AionVideo.generar(formato).then(function (r) {
+      if (urlActual) URL.revokeObjectURL(urlActual);
+      urlActual = URL.createObjectURL(r.blob);
+      extensionActual = r.extension;
+      reproductor.src = urlActual;
+      reproductor.play();
+      estado.textContent = 'Video ' + formato + ' listo (' + r.plan.ancho +
+        '×' + r.plan.alto + ', ' + r.plan.segundosTotales + ' s).';
+    }).catch(function (error) { estado.textContent = error.message; });
+  }
+  document.getElementById('ver-largo').addEventListener('click', function () { generar('largo'); });
+  document.getElementById('ver-corto').addEventListener('click', function () { generar('corto'); });
+  document.getElementById('ver-pausa').addEventListener('click', function () {
+    if (reproductor.paused) reproductor.play(); else reproductor.pause();
+  });
+  document.getElementById('ver-atras').addEventListener('click', function () {
+    reproductor.currentTime = Math.max(0, reproductor.currentTime - 5);
+  });
+  document.getElementById('ver-adelante').addEventListener('click', function () {
+    reproductor.currentTime = Math.min(reproductor.duration || 0,
+      reproductor.currentTime + 5);
+  });
+  progreso.addEventListener('input', function () {
+    if (reproductor.duration) {
+      reproductor.currentTime = progreso.value / 100 * reproductor.duration;
+    }
+  });
+  reproductor.addEventListener('timeupdate', function () {
+    if (reproductor.duration) {
+      progreso.value = reproductor.currentTime / reproductor.duration * 100;
+    }
+    tiempo.textContent = fmt(reproductor.currentTime) + ' / ' +
+      fmt(reproductor.duration);
+  });
+  document.getElementById('ver-volumen').addEventListener('input', function (e) {
+    reproductor.volume = Number(e.target.value);
+    reproductor.muted = reproductor.volume === 0;
+  });
+  document.getElementById('ver-silencio').addEventListener('click', function () {
+    reproductor.muted = !reproductor.muted;
+  });
+  document.getElementById('ver-velocidad').addEventListener('change', function (e) {
+    reproductor.playbackRate = Number(e.target.value);
+  });
+  document.getElementById('ver-pantalla').addEventListener('click', function () {
+    if (reproductor.requestFullscreen) reproductor.requestFullscreen();
+  });
+  document.getElementById('ver-descargar').addEventListener('click', function () {
+    if (!urlActual) { estado.textContent = 'Primero genera un video.'; return; }
+    var link = document.createElement('a');
+    link.href = urlActual;
+    link.download = 'aion-video-' + formatoActual + '.' + extensionActual;
+    link.click();
+  });
+})();
+</script>
 
 <nav aria-label="Secciones de Aion" style="text-align:center; margin-top: 24px;">
 <a class="btn" href="panel-edward.html">Panel Edward + Machine</a>
